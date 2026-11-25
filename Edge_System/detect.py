@@ -1,8 +1,5 @@
 # Ultralytics 🚀 AGPL-3.0 License - https://ultralytics.com/license
 # 기본 기능 실행: python detect.py --source 0
-# 추가 기능 2개 실행: python detect.py --source 0 --watch-zone --reliable-upload
-# 처음 실행할 때 감시 구역을 마우스로 지정하고 Enter를 누르면 감시와 전송 실패 자동 복구가 시작됩니다.
-# 이후에는 저장된 감시 구역을 사용하며, 다시 지정하려면 실행 명령 끝에 --reset-zone을 추가하세요.
 """
 Run YOLOv5 detection inference on images, videos, directories, globs, YouTube, webcam, streams, etc.
 
@@ -37,7 +34,6 @@ import csv
 import os
 import platform
 import sys
-import time
 from glob import glob, has_magic
 from pathlib import Path
 
@@ -52,7 +48,6 @@ ROOT = Path(os.path.relpath(ROOT, Path.cwd()))  # relative
 from ultralytics.utils.plotting import Annotator, colors, save_one_box
 
 from changedetection import ChangeDetection  # added
-from intrusion import open_monitor
 from models.common import DetectMultiBackend
 from utils.dataloaders import IMG_FORMATS, VID_FORMATS, LoadImages, LoadScreenshots, LoadStreams
 from utils.general import (
@@ -106,10 +101,6 @@ def run(
     vid_stride=1,  # video frame-rate stride
     reliable_upload=False,
     retry_failed=False,
-    watch_zone=False,  # additional feature: ROI and dwell-based intrusion detection
-    dwell_seconds=2.0,
-    zone_config=ROOT / "watch_zone.json",
-    reset_zone=False,
 ):
     """Runs YOLOv5 detection inference on various sources like images, videos, directories, streams, etc.
 
@@ -211,9 +202,6 @@ def run(
                 writer.writeheader()
             writer.writerow(data)
 
-    if watch_zone and (not webcam or not source.isnumeric()):
-        raise ValueError("--watch-zone requires a single webcam, for example --source 0")
-    monitor = None
     cd = ChangeDetection(names, reliable_upload=reliable_upload, retry_failed=retry_failed)  # added
 
     # Run inference
@@ -255,8 +243,6 @@ def run(
                 p, im0, frame = path, im0s.copy(), getattr(dataset, "frame", 0)
 
             p = Path(p)  # to Path
-            if watch_zone and monitor is None:
-                monitor = open_monitor(im0, zone_config, dwell_seconds, reset_zone)
             save_path = str(save_dir / p.name)  # im.jpg
             txt_path = str(save_dir / "labels" / p.stem) + ("" if dataset.mode == "image" else f"_{frame}")  # im.txt
             s += "{:g}x{:g} ".format(*im.shape[2:])  # print string
@@ -304,29 +290,7 @@ def run(
 
             # Stream results
             im0 = annotator.result()
-            if watch_zone:
-                people = [row[:4].tolist() for row in det if names[int(row[5])] == "person"]
-                events = monitor.update(people, im0.shape[1], im0.shape[0])
-                if events:
-                    monitor.upload_status = "Intrusion confirmed - saving" if reliable_upload else "Intrusion confirmed - uploading"
-                monitor.draw(im0)
-                for event in events:
-                    cd.title = f"감시 구역 침입 감지 - ID {event.id}"
-                    cd.text = (
-                        f"사건: 감시 구역 침입 / 추적 ID: {event.id} / "
-                        f"체류 시간: {event.dwell:.2f}초 / 기준: {dwell_seconds:g}초 / "
-                        f"감시 구역(정규화 좌표): {monitor.zone}"
-                    )
-                    upload_started = time.monotonic()
-                    response = cd.send(save_dir, im0, image_size=None)
-                    monitor.pause(time.monotonic() - upload_started)
-                    monitor.upload_status = (f"ID {event.id} saved to upload queue" if reliable_upload
-                                             else f"ID {event.id} upload HTTP {response.status_code}")
-                    LOGGER.info(monitor.upload_status)
-                if events:
-                    monitor.draw(im0)
-            else:
-                cd.add(names, detected, save_dir, im0)  # added
+            cd.add(names, detected, save_dir, im0)
             if view_img:
                 if platform.system() == "Linux" and p not in windows:
                     windows.append(p)
@@ -452,10 +416,6 @@ def parse_opt():
     parser.add_argument("--vid-stride", type=int, default=1, help="video frame-rate stride")
     parser.add_argument("--reliable-upload", action="store_true", help="persist events and upload with automatic recovery")
     parser.add_argument("--retry-failed", action="store_true", help="retry action-needed records after correcting settings")
-    parser.add_argument("--watch-zone", action="store_true", help="enable watch-zone intrusion detection (single webcam)")
-    parser.add_argument("--dwell-seconds", type=float, default=2.0, help="observed dwell time required for intrusion")
-    parser.add_argument("--zone-config", type=Path, default=ROOT / "watch_zone.json", help="local watch-zone settings")
-    parser.add_argument("--reset-zone", action="store_true", help="select a new watch zone at startup")
     opt = parser.parse_args()
     opt.imgsz *= 2 if len(opt.imgsz) == 1 else 1  # expand
     print_args(vars(opt))
