@@ -15,7 +15,7 @@ from selection_context import WEATHER_CATEGORIES, current_context, demo_context,
 # Korean words used in the catalogue descriptions for common COCO labels.
 DESCRIPTION_WORDS = {
     "book": ("책을", "책이", "책과", "독서"), "cell phone": ("휴대폰", "스마트폰"),
-    "laptop": ("노트북",), "keyboard": ("키보드",), "bowl": ("그릇",),
+    "laptop": ("노트북",), "keyboard": ("키보드",), "bowl": ("그릇", "식탁"),
     "spoon": ("숟가락", "스푼"), "fork": ("포크로",), "dining table": ("식탁",),
     "cup": ("찻잔", "머그", "컵"),
     "tv": ("TV", "텔레비전"), "remote": ("리모컨",), "couch": ("소파",),
@@ -25,61 +25,60 @@ DESCRIPTION_WORDS = {
 def eligible_playlists(context, catalog):
     # Missing weather permits only tracks registered for every possible sky.
     skies = (context.weather_category,) if context.weather_category else WEATHER_CATEGORIES
-    categories = [{"period": context.period, "season": season_for(context.moment), "weather": sky}
-                  for sky in skies]
-
-    def fits(item, category):
-        extra = item.get("also_fits", {})
-        return item["category"] == category or all(value in extra.get(key, ()) for key, value in category.items())
-
-    return {name: item for name, item in catalog.items() if all(fits(item, c) for c in categories)}
+    cells = {f"{season_for(context.moment)}/{context.period}/{sky}" for sky in skies}
+    return {name: item for name, item in catalog.items() if cells.issubset(item["categories"])}
 
 
-def representative(context, matches):
-    category = {"period": context.period, "season": season_for(context.moment),
-                "weather": context.weather_category}
-    return next((item for item in matches.values() if item["category"] == category), None)
+def matching_objects(description, objects):
+    return [obj for obj in objects if any(word in description for word in DESCRIPTION_WORDS.get(obj, (obj,)))]
 
 
 def select_playlist(context, catalog, objects=None):
     eligible = eligible_playlists(context, catalog)
     if not eligible:
         raise ValueError("현재 시간대·계절·날씨 조합에 등록된 후보가 없습니다.")
-    primary = representative(context, eligible)
-    print(f"{context.period} × {season_for(context.moment)} × {context.weather_category or '날씨 미확인'} | "
-          f"등록 {len(catalog)}개 → 조합 후보 {len(eligible)}개 | {', '.join(eligible)}", flush=True)
     observed = sorted(set(objects or ()))
-    if objects is None:
-        scene = "첫 재생이다. 사진이 없으므로 활동을 가정하지 않는다."
-    else:
-        scene = f"사진에서 YOLO가 검출한 객체: {', '.join(observed) or '없음'}."
-    # A person, cup or phone alone provides little evidence of an activity.
-    scores = {}
+    cues = {}
     for name, item in eligible.items():
-        mentioned = {obj for obj in observed if any(
-            word in item["description"] for word in DESCRIPTION_WORDS.get(obj, (obj,))
-        )}
-        scores[name] = len(mentioned) if mentioned - {"person", "cup", "cell phone"} else 0
-    highest = max(scores.values())
-    if highest:
-        eligible = {name: item for name, item in eligible.items() if scores[name] == highest}
-    elif primary:
-        eligible = {primary["name"]: primary}
-    # The model chooses its supporting sentence from the selected track's own description.
-    sentences = {name: item["description"].rstrip(".").split(". ") for name, item in eligible.items()}
-    candidates = "\n".join(
-        f"- {name} | "
-        + " ".join(f"[{i}] {sentence}." for i, sentence in enumerate(sentences[name], 1))
-        for name in eligible
-    )
+        mentioned = matching_objects(item["description"], observed)
+        cues[name] = mentioned if set(mentioned) - {"person", "cup", "cell phone"} else []
+
+    supported = {name: item for name, item in eligible.items() if cues[name]}
+    activity_observed = bool(supported)
+    # A single literal match is useful evidence but cannot predetermine the winner.
+    # Keep general background alternatives when fewer than two descriptions match.
+    candidates = supported if len(supported) >= 2 else {
+        name: item for name, item in eligible.items() if name in supported or not item.get("activity_only")
+    }
+    if not candidates:
+        raise ValueError("이 조합에 활동을 가정하지 않고 고를 수 있는 후보가 없습니다.")
+    print(f"{context.period} × {season_for(context.moment)} × {context.weather_category or '날씨 미확인'} | "
+          f"조합 후보 {len(eligible)}개 → 설명 비교 {len(candidates)}개 | {', '.join(candidates)}", flush=True)
+    if objects is None:
+        scene = "첫 재생이다. 사진이 없다."
+    else:
+        labels = [f"{obj}({DESCRIPTION_WORDS[obj][0]})" if obj in DESCRIPTION_WORDS else obj
+                  for obj in observed]
+        scene = f"사진에서 YOLO가 검출한 객체: {', '.join(labels) or '없음'}."
+    if activity_observed:
+        context_line = "후보 모두 지금의 계절·시각·날씨에 맞는다."
+        instruction = ("어떤 설명이 이 사진의 구체적인 사물과 활동에 맞는지 비교해라. "
+                       "그 설명의 문장을 근거로 선택하고, 같은 활동을 다룬 곡끼리는 악기와 분위기도 비교해라.")
+    else:
+        context_line = str(context)
+        instruction = ("특정 활동을 보여 주는 단서가 없다. 공부·식사 등 행동을 추측하지 마라. "
+                       "현재 시각과 날씨에 어울리는 음악적 특징을 후보 설명에서 비교해라.")
+    sentences = {name: item["description"].rstrip(".").split(". ") for name, item in candidates.items()}
+    rows = []
+    for name in sorted(candidates):
+        excerpts = " ".join(f"[{i}] {sentence}." for i, sentence in enumerate(sentences[name], 1))
+        hint = f" | 설명에서 확인한 사진 단서: {', '.join(cues[name])}" if cues[name] else ""
+        rows.append(f"- {name}: {excerpts}{hint}")
     prompt = (
-        "다음은 집에서 들을 음악 후보와 각 설명이다.\n"
-        f"{candidates}\n\n지금 확인된 사실: {context}. {scene}\n"
-        "위 후보들은 모두 현재 조합에 등록되어 있다. 사진 속 사물과 설명 속 활동이 가장 잘 맞는 곡을 골라라. "
-        "객체는 활동의 단서다. 사진에 없는 행동이나 정보는 상상하지 마라. "
-        "동률이면 설명에 적힌 분위기와 악기 구성을 보고 결정해라. "
-        "name에는 선택한 후보의 정확한 이름을 써라. 그 후보의 설명에서 현재 조건에 "
-        "가장 어울리는 문장 하나를 골라 evidence_number에 대괄호 속 번호를 써라."
+        "다음은 등록된 플레이리스트와 설명이다.\n" + "\n".join(rows)
+        + f"\n\n{context_line}\n{scene}\n{instruction}\n"
+          "후보 이름 하나와, 그 설명에서 지금의 선택을 가장 잘 뒷받침하는 문장 번호를 골라라. "
+          "name은 후보의 정확한 이름, evidence_number는 해당 후보의 문장 번호다."
     )
     payload = {
         "model": "qwen2.5:3b", "stream": False,
@@ -87,7 +86,7 @@ def select_playlist(context, catalog, objects=None):
         "format": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "enum": list(eligible)},
+                "name": {"type": "string", "enum": sorted(candidates)},
                 "evidence_number": {"type": "integer", "minimum": 1,
                                     "maximum": max(len(parts) for parts in sentences.values())},
             },
@@ -102,11 +101,14 @@ def select_playlist(context, catalog, objects=None):
     with build_opener(ProxyHandler({})).open(request, timeout=180) as response:
         choice = json.loads(json.load(response)["message"]["content"])
     name = choice["name"]
-    item = eligible[name]
+    item = candidates[name]
     number = choice["evidence_number"]
     if type(number) is not int or not 1 <= number <= len(sentences[name]):
         raise ValueError("선택한 플리에 해당 근거 문장이 없습니다.")
-    return item, f"선곡 근거(등록 설명): {sentences[name][number - 1]}."
+    evidence = sentences[name][number - 1]
+    if cues[name] and not matching_objects(evidence, cues[name]):
+        evidence = max(sentences[name], key=lambda sentence: len(matching_objects(sentence, cues[name])))
+    return item, f"선곡 근거(등록 설명): {evidence}."
 
 
 def select_first_playlist(context, catalog):
@@ -118,8 +120,7 @@ def open_first_selection(context, catalog, default_id):
         item, reason = select_first_playlist(context, catalog)
     except (URLError, TimeoutError, KeyError, ValueError) as error:
         eligible = eligible_playlists(context, catalog)
-        item = representative(context, eligible) or next(
-            (entry for entry in eligible.values() if entry["id"] == default_id), None)
+        item = next((entry for entry in eligible.values() if entry["id"] == default_id), None)
         if item is None:
             print(f"현재 조건에 맞는 기본 후보가 없어 재생을 건너뜁니다. ({error})", flush=True)
             return 1
@@ -174,7 +175,8 @@ def main():
         print(f"Home DJ 2613 | {label} | {context} | 첫 선곡 중…", flush=True)
         return open_first_selection(context, catalog, settings["default_playlist_id"])
     cases = [(date(2026, 8, 8), 9), (date(2026, 12, 12), 10)]
-    passed = 0
+    selected = 0
+    seasonal_jazz = 0
     print(f"Home DJ 2613 | 서울 · 토요일 19:00 · 맑음 · 취향 기록 없음 | 후보 {len(catalog)}개", flush=True)
     for day, expected_id in cases:
         try:
@@ -183,9 +185,10 @@ def main():
             print(f"{day} → 시험 실패 | {error}", flush=True)
             continue
         print(f"{day} → {item['id']}번 {item['name']} | {reason}", flush=True)
-        passed += item["id"] == expected_id
-    print(f"기대 번호 일치 {passed}/{len(cases)}")
-    return 0 if passed == len(cases) else 1
+        selected += 1
+        seasonal_jazz += item["id"] == expected_id
+    print(f"후보와 근거 확인 {selected}/{len(cases)} | 비교용 계절 재즈 선택 {seasonal_jazz}/{len(cases)}")
+    return 0 if selected == len(cases) else 1
 
 
 if __name__ == "__main__":

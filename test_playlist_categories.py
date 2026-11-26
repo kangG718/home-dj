@@ -23,6 +23,25 @@ def context(season, period, weather):
     return SelectionContext(moment, weather, WEATHER[weather])
 
 
+def select_with_mock(context, catalog, objects=None, *, index=0, name=None, evidence=1):
+    """Capture the real model request and respond with one named (or indexed) choice."""
+    def reply(request, timeout):
+        payload = json.loads(request.data)
+        names = payload["format"]["properties"]["name"]["enum"]
+        selected = names[index] if name is None else name
+        content = json.dumps({"name": selected, "evidence_number": evidence})
+        return BytesIO(json.dumps({"message": {"content": content}}).encode())
+
+    with patch("check_first_selection.build_opener") as factory, redirect_stdout(StringIO()):
+        opener = factory.return_value
+        opener.open.side_effect = reply
+        item, reason = select_playlist(context, catalog, objects)
+        payload = json.loads(opener.open.call_args.args[0].data)
+    names = payload["format"]["properties"]["name"]["enum"]
+    prompt = "\n".join(message["content"] for message in payload["messages"])
+    return item, reason, names, prompt
+
+
 class PlaylistCategoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,19 +50,27 @@ class PlaylistCategoryTests(unittest.TestCase):
         cls.catalog = {item["name"]: item for item in cls.items}
 
     def test_catalog_has_distinct_recordings_and_every_cell_has_choices(self):
+        self.assertGreaterEqual(len(self.items), 36)
         for field in ("name", "id", "url"):
             self.assertEqual(len({item[field] for item in self.items}), len(self.items), field)
+        cells = {"/".join(cell) for cell in product(SEASONS, PERIODS, WEATHER)}
+        for item in self.items:
+            with self.subTest(playlist=item["name"]):
+                self.assertTrue(item["categories"])
+                self.assertLessEqual(set(item["categories"]), cells)
         for season, period, weather in product(SEASONS, PERIODS, WEATHER):
             with self.subTest(season=season, period=period, weather=weather):
-                cell = {"season": season, "period": period, "weather": weather}
-                primary = {item["name"] for item in self.items if item.get("category") == cell}
-                self.assertTrue(primary, "이 조합을 대표하는 플리가 필요합니다.")
-                choices = eligible_playlists(context(season, period, weather), self.catalog)
-                self.assertGreaterEqual(len(choices), 2)
-                # Also include tracks explicitly listed for all three values in this cell.
-                additional = {item["name"] for item in self.items if item.get("also_fits")
-                              and all(value in item["also_fits"][key] for key, value in cell.items())}
-                self.assertEqual(set(choices), primary | additional)
+                key = f"{season}/{period}/{weather}"
+                now = context(season, period, weather)
+                choices = eligible_playlists(now, self.catalog)
+                self.assertEqual(set(choices), {i["name"] for i in self.items if key in i["categories"]})
+                for objects in (None, (), ("person", "cup"), ("book", "cell phone"),
+                                ("bowl", "spoon"), ("remote", "tv")):
+                    _, _, offered, prompt = select_with_mock(now, self.catalog, objects)
+                    self.assertGreaterEqual(len(set(offered)), 2)
+                    self.assertLessEqual(set(offered), set(choices))
+                    for title in offered:
+                        self.assertIn(self.catalog[title]["description"].split(". ")[0], prompt)
 
     def test_weather_mapping(self):
         groups = {"화창": (0, 1), "흐림": (2, 3, 45, 48, 71, 73, 75, 77, 85, 86),
@@ -69,27 +96,43 @@ class PlaylistCategoryTests(unittest.TestCase):
                 choices = eligible_playlists(context(season, "저녁", "화창"), self.catalog)
                 self.assertTrue(required.issubset({item["id"] for item in choices.values()}))
 
-    def test_photo_changes_choices_within_the_same_cell(self):
+    def test_model_can_choose_two_different_tracks_in_the_same_cell(self):
         winter = context("겨울", "저녁", "화창")
-        for objects, expected in ((None, {"겨울 저녁 재즈"}), ([], {"겨울 저녁 재즈"}),
-                                  (["person", "bus", "cell phone"], {"겨울 저녁 재즈"}),
-                                  (["book", "cell phone"], {"집중 피아노", "집중 로파이"}),
-                                  (["bowl", "spoon"], {"브런치 어쿠스틱"}),
-                                  (["tv", "remote"], {"휴식 기타"})):
-            with self.subTest(objects=objects), patch("check_first_selection.build_opener") as factory:
-                chosen = sorted(expected)[0]
-                reply = json.dumps({"name": chosen, "evidence_number": 1})
-                opener = factory.return_value
-                opener.open.return_value = BytesIO(json.dumps({"message": {"content": reply}}).encode())
-                with redirect_stdout(StringIO()):
-                    item, _ = select_playlist(winter, self.catalog, objects)
-                payload = json.loads(opener.open.call_args.args[0].data)
-                self.assertEqual(item["name"], chosen)
-                self.assertEqual(set(payload["format"]["properties"]["name"]["enum"]), expected)
-                if objects:
-                    prompt = payload["messages"][0]["content"]
-                    for label in objects:
-                        self.assertIn(label, prompt)
+        for objects in (None, ("person", "cell phone"), ("book", "cell phone")):
+            with self.subTest(objects=objects):
+                first, _, names, prompt = select_with_mock(winter, self.catalog, objects)
+                self.assertGreaterEqual(len(set(names)), 2)
+                second, reason, _, _ = select_with_mock(winter, self.catalog, objects, name=names[1])
+                self.assertEqual(first["name"], names[0])
+                self.assertEqual(second["name"], names[1])
+                self.assertTrue(any(s in reason for s in second["description"].rstrip(".").split(". ")))
+                for label in objects or ():
+                    self.assertIn(label, prompt)
+
+    def test_description_changes_the_options_for_the_same_photo(self):
+        winter = context("겨울", "저녁", "화창")
+        scene = ("bowl", "spoon")
+        alternative = {name: dict(item) for name, item in self.catalog.items()}
+        snack, rest = "브런치 어쿠스틱", "휴식 기타"
+        alternative[snack]["description"], alternative[rest]["description"] = (
+            self.catalog[rest]["description"], self.catalog[snack]["description"])
+        _, _, before, _ = select_with_mock(winter, self.catalog, scene)
+        _, _, after, _ = select_with_mock(winter, alternative, scene)
+        self.assertIn(snack, before)
+        self.assertNotIn(rest, before)
+        self.assertIn(rest, after)
+        self.assertNotIn(snack, after)
+        self.assertGreaterEqual(min(len(before), len(after)), 2)
+
+    def test_rejects_out_of_cell_model_choice_and_invalid_evidence(self):
+        winter = context("겨울", "저녁", "화창")
+        outside = next(name for name, item in self.catalog.items()
+                       if "겨울/저녁/화창" not in item["categories"])
+        with self.assertRaises((KeyError, ValueError)):
+            select_with_mock(winter, self.catalog, name=outside)
+        for invalid in (0, 1000):
+            with self.subTest(evidence=invalid), self.assertRaises(ValueError):
+                select_with_mock(winter, self.catalog, evidence=invalid)
 
     def test_unknown_weather_only_keeps_tracks_that_fit_every_sky(self):
         noon = context("가을", "오후", "화창")
