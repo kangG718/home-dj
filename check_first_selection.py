@@ -1,9 +1,12 @@
-"""등록된 플리 전체를 대상으로 두 날짜의 첫 선곡을 실제 로컬 Ollama로 비교한다."""
+"""저녁의 첫 선곡을 비교하거나 시험 날짜 한 건의 등록 영상을 브라우저에서 연다."""
 
+import argparse
 import json
+import webbrowser
 from datetime import date
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 
@@ -58,12 +61,40 @@ def select_for_evening(day, catalog):
     return item, reason
 
 
+def open_evening_selection(day, catalog, default_id):
+    print(f"Home DJ 2613 | 시험 날짜 {day} · 서울 19:00 · 맑음 | 첫 선곡 중…", flush=True)
+    try:
+        item, reason = select_for_evening(day, catalog)
+    except (URLError, TimeoutError, KeyError, ValueError) as error:
+        item = next((entry for entry in catalog.values() if entry["id"] == default_id), None)
+        if item is None:
+            raise ValueError("목록에서 기본 후보를 찾을 수 없습니다.") from error
+        reason = f"선곡 실패로 기본 후보 사용 ({error})"
+    print(f"{item['id']}번 {item['name']} | {reason}", flush=True)
+    url = item["url"]
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc != "www.youtube.com" or parts.path != "/watch" or not parse_qs(parts.query).get("v"):
+        raise ValueError("선택된 후보에 올바른 유튜브 영상 링크가 없습니다.")
+    if not webbrowser.open(url, new=2):
+        print("브라우저가 열기 요청을 받지 못했습니다.", flush=True)
+        return 1
+    print("등록된 유튜브 링크 열기를 요청했습니다. 스피커 출력을 확인해 주세요.", flush=True)
+    return 0
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--play", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="지정한 시험 날짜의 저녁 선곡 1건을 기본 브라우저에서 열기")
+    args = parser.parse_args()
     source = Path(__file__).with_name("playlists.json")
-    entries = json.loads(source.read_text(encoding="utf-8"))["playlists"]
+    settings = json.loads(source.read_text(encoding="utf-8"))
+    entries = settings["playlists"]
     catalog = {item["name"]: item for item in entries}
     if len(catalog) != len(entries):
         raise ValueError("후보 이름이 중복되어 번호를 결정할 수 없습니다.")
+    if args.play is not None:
+        return open_evening_selection(args.play, catalog, settings["default_playlist_id"])
     cases = [(date(2026, 8, 8), 9), (date(2026, 12, 12), 10)]
     passed = 0
     print(f"Home DJ 2613 | 서울 · 토요일 19:00 · 맑음 · 취향 기록 없음 | 후보 {len(catalog)}개", flush=True)
