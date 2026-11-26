@@ -38,7 +38,7 @@
       "name": "아침 인디 팝",
       "seasons": ["전체"],
       "time_periods": ["오전"],
-      "description": "맑은 아침 커튼을 열고 하루를 시작할 때 어울리는 밝은 인디 팝과 포크. 경쾌한 멜로디와 보컬을 들으며 서서히 활기를 내고 싶을 때 고른다.",
+      "description": "아침에 커튼을 열고 하루를 시작할 때 어울리는 밝은 인디 팝과 포크. 경쾌한 멜로디와 보컬을 들으며 서서히 활기를 내고 싶을 때 고른다.",
       "url": "https://www.youtube.com/watch?v=TMb0Q7O6nN4"
     },
     {
@@ -47,7 +47,7 @@
       "seasons": ["전체"],
       "time_periods": ["전체"],
       "weather": ["비"],
-      "description": "비 오는 오후 집에서 차를 마시며 창밖을 볼 때 어울리는 카페 재즈와 보사노바. 여유롭게 흔들리는 리듬을 느끼며 느긋하게 시간을 보내고 싶을 때 고른다.",
+      "description": "집에서 듣는 빗소리와 어울리는 카페 재즈와 보사노바. 여유롭게 흔들리는 리듬을 느끼며 느긋하게 시간을 보내고 싶을 때 고른다.",
       "url": "https://www.youtube.com/watch?v=amYHordqE-s"
     },
     {
@@ -73,6 +73,22 @@
       "time_periods": ["저녁"],
       "description": "겨울 저녁, 눈 내리는 거리의 작은 카페를 떠올리게 하는 포근한 재즈 연주. 해가 일찍 진 날 집 안에서 따뜻한 차와 함께 쉬고 싶을 때 어울린다.",
       "url": "https://www.youtube.com/watch?v=2-Dl-I2Dedo"
+    },
+    {
+      "id": 11,
+      "name": "오후 카페 재즈",
+      "seasons": ["전체"],
+      "time_periods": ["오후"],
+      "description": "오후에 집을 카페처럼 편안하게 채워 주는 재즈 연주. 피아노와 색소폰, 기타가 어우러져 낮에 가볍게 틀어 두기 좋다.",
+      "url": "https://www.youtube.com/watch?v=hnamJlJpJDo"
+    },
+    {
+      "id": 12,
+      "name": "하루 끝 피아노와 바이올린",
+      "seasons": ["전체"],
+      "time_periods": ["저녁", "밤"],
+      "description": "저녁부터 늦은 밤까지 하루를 조용히 마무리할 때 어울리는 피아노와 바이올린 연주. 보컬과 드럼 없이 두 악기의 선율이 잔잔하게 이어진다.",
+      "url": "https://www.youtube.com/watch?v=YN1alAFsyW8"
     }
   ]
 }

@@ -27,10 +27,17 @@ def eligible_playlists(context, catalog):
 
 
 def select_first_playlist(context, catalog):
-    eligible = eligible_playlists(context, catalog)
-    if not eligible:
+    matches = eligible_playlists(context, catalog)
+    if not matches:
         raise ValueError("현재 조건에 맞는 첫 선곡 후보가 없습니다.")
-    print(f"첫 선곡 후보 {len(catalog)}개 → {len(eligible)}개 | {', '.join(eligible)}", flush=True)
+    # At startup we have calendar and weather data, but no activity observations.
+    contextual = {
+        name: item for name, item in matches.items()
+        if any("전체" not in item.get(field, ["전체"]) for field in ("seasons", "time_periods", "weather"))
+    }
+    eligible = contextual or matches
+    print(f"등록 {len(catalog)}개 → 조건 일치 {len(matches)}개 → 첫 선곡 후보 {len(eligible)}개 | "
+          f"{', '.join(eligible)}", flush=True)
     # The model chooses its supporting sentence from the selected track's own description.
     sentences = {name: item["description"].rstrip(".").split(". ") for name, item in eligible.items()}
     candidates = "\n".join(
