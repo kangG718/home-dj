@@ -1,9 +1,11 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
 
 // Set cloudUrl=https://your-server.example.com in the ignored local.properties file.
-val cloudUrl = java.util.Properties().apply {
+val cloudUrl = Properties().apply {
     rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
 }.getProperty("cloudUrl", "").trimEnd('/')
 require(cloudUrl.isEmpty() || Regex("https?://[A-Za-z0-9.-]+(?::[0-9]+)?").matches(cloudUrl))
