@@ -1,0 +1,59 @@
+{
+  "default_playlist_id": 5,
+  "playlists": [
+    {
+      "id": 2,
+      "name": "집중 피아노",
+      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 네오클래식 피아노 연주 모음. 가사 없이 조용한 피아노 선율을 들으며 집중하고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=aDILEuc9Qkk"
+    },
+    {
+      "id": 3,
+      "name": "집중 로파이",
+      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 로파이 힙합. 일정하게 반복되는 드럼 비트에 맞춰 집중하고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=lTRiuFIWV54"
+    },
+    {
+      "id": 4,
+      "name": "브런치 어쿠스틱",
+      "description": "그릇과 숟가락을 꺼내 간식을 먹거나 식사할 때 어울리는 어쿠스틱 인디 팝과 포크. 기타 반주와 보컬이 식탁에 느긋한 카페 분위기를 더한다.",
+      "url": "https://www.youtube.com/watch?v=qLmYtSG2TUA"
+    },
+    {
+      "id": 5,
+      "name": "휴식 기타",
+      "description": "과제를 마치고 리모컨을 손에 든 채 소파에서 TV를 보며 쉴 때 어울리는 핑거스타일 기타 연주. 목소리 없이 기타 줄을 뜯는 소리를 편안하게 들을 수 있다.",
+      "url": "https://www.youtube.com/watch?v=itVxWqJ0IyM"
+    },
+    {
+      "id": 6,
+      "name": "아침 인디 팝",
+      "description": "맑은 아침 커튼을 열고 하루를 시작할 때 어울리는 밝은 인디 팝과 포크. 경쾌한 멜로디와 보컬을 들으며 서서히 활기를 내고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=TMb0Q7O6nN4"
+    },
+    {
+      "id": 7,
+      "name": "비 오는 날 보사노바",
+      "description": "비 오는 오후 집에서 차를 마시며 창밖을 볼 때 어울리는 카페 재즈와 보사노바. 여유롭게 흔들리는 리듬을 느끼며 느긋하게 시간을 보내고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=amYHordqE-s"
+    },
+    {
+      "id": 8,
+      "name": "집안일 펑크·디스코",
+      "description": "청소하거나 빨래를 개면서 박자를 타고 싶을 때 어울리는 1970년대 미국 재즈 펑크와 디스코 믹스. 몸을 움직이는 동안 힘 있는 그루브를 듣고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=takqjhI44ps"
+    },
+    {
+      "id": 9,
+      "name": "여름 저녁 재즈",
+      "description": "여름 저녁, 해가 지는 물가의 테라스에 앉아 있는 듯한 스무드 재즈와 보사노바. 더운 하루를 마치고 산뜻한 리듬으로 쉬고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=3i1HRnnemlg"
+    },
+    {
+      "id": 10,
+      "name": "겨울 저녁 재즈",
+      "description": "겨울 저녁, 눈 내리는 거리의 작은 카페를 떠올리게 하는 포근한 재즈 연주. 해가 일찍 진 날 집 안에서 따뜻한 차와 함께 쉬고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=2-Dl-I2Dedo"
+    }
+  ]
+}
