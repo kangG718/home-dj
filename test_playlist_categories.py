@@ -9,7 +9,7 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
-from check_first_selection import eligible_playlists, select_playlist
+from check_first_selection import eligible_playlists, select_playlist, watch_scene
 from selection_context import SEOUL, SelectionContext
 
 
@@ -23,7 +23,7 @@ def context(season, period, weather):
     return SelectionContext(moment, weather, WEATHER[weather])
 
 
-def select_with_mock(context, catalog, objects=None, *, index=0, name=None, evidence=1):
+def select_with_mock(context, catalog, objects=None, *, index=0, name=None, evidence=1, current_playlist=None):
     """Capture the real model request and respond with one named (or indexed) choice."""
     def reply(request, timeout):
         payload = json.loads(request.data)
@@ -35,7 +35,7 @@ def select_with_mock(context, catalog, objects=None, *, index=0, name=None, evid
     with patch("check_first_selection.build_opener") as factory, redirect_stdout(StringIO()):
         opener = factory.return_value
         opener.open.side_effect = reply
-        item, reason = select_playlist(context, catalog, objects)
+        item, reason = select_playlist(context, catalog, objects, current_playlist=current_playlist)
         payload = json.loads(opener.open.call_args.args[0].data)
     names = payload["format"]["properties"]["name"]["enum"]
     prompt = "\n".join(message["content"] for message in payload["messages"])
@@ -139,6 +139,60 @@ class PlaylistCategoryTests(unittest.TestCase):
         uncertain = SelectionContext(noon.moment, "날씨 정보 없음")
         choices = [set(eligible_playlists(context("가을", "오후", sky), self.catalog)) for sky in WEATHER]
         self.assertEqual(set(eligible_playlists(uncertain, self.catalog)), set.intersection(*choices))
+
+    def test_periodic_check_retains_current_music_for_weak_or_equivalent_cues(self):
+        winter = context("겨울", "저녁", "화창")
+        for title, objects in (
+            ("겨울 저녁 재즈", ("person", "dining table")),
+            ("집중 로파이", ("person", "book", "cell phone")),
+        ):
+            with self.subTest(title=title), patch("check_first_selection.build_opener") as opener:
+                current = self.catalog[title]
+                item, _ = select_playlist(winter, self.catalog, objects, current_playlist=current)
+                self.assertIs(item, current)
+                opener.assert_not_called()
+
+    def test_periodic_check_does_not_offer_unrelated_current_music_in_clear_study_scene(self):
+        winter = context("겨울", "저녁", "화창")
+        current = self.catalog["하루 끝 피아노와 바이올린"]
+        _, _, offered, _ = select_with_mock(
+            winter, self.catalog, ("book", "cell phone", "person"), current_playlist=current,
+        )
+        self.assertEqual(set(offered), {"집중 피아노", "집중 로파이"})
+
+    def test_periodic_check_waits_for_response_and_restarts_full_interval(self):
+        current = self.catalog["겨울 저녁 재즈"]
+        suggested = self.catalog["집중 로파이"]
+        winter = context("겨울", "저녁", "화창")
+        output = StringIO()
+        with (
+            redirect_stdout(output),
+            patch("check_first_selection.time.sleep", side_effect=[None, None, KeyboardInterrupt]) as sleep,
+            patch("check_first_selection.time.monotonic", side_effect=[0, 0, 32, 32, 120, 120]),
+            patch("check_first_selection.current_context", return_value=winter),
+            patch("check_first_selection.select_playlist", side_effect=[(current, "유지 근거"), (suggested, "공부")]) as select,
+            patch("photo_objects.capture_photo") as capture,
+            patch("photo_objects.detect_photo_objects", side_effect=[("person",), ("book", "cell phone")]),
+            patch("check_first_selection.webbrowser.open") as open_link,
+            patch("builtins.input") as respond,
+        ):
+            def confirm(prompt):
+                self.assertIn("자동 촬영 일시정지", prompt)
+                self.assertEqual(capture.call_count, 2)
+                self.assertEqual(sleep.call_count, 2)
+                return ""
+
+            respond.side_effect = confirm
+            with self.assertRaises(KeyboardInterrupt):
+                watch_scene(self.catalog, current, Path("yolov5s.pt"), 30)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [30, 28, 30])
+        self.assertEqual(capture.call_count, 2)
+        respond.assert_called_once()
+        self.assertTrue(all(call.kwargs["current_playlist"] is current for call in select.call_args_list))
+        self.assertIn("유지 | 겨울 저녁 재즈", output.getvalue())
+        self.assertIn("변경 제안 | 현재 겨울 저녁 재즈 → 3번 집중 로파이", output.getvalue())
+        self.assertIn("응답 확인 | 다음 촬영까지 30초", output.getvalue())
+        open_link.assert_not_called()
 
 
 if __name__ == "__main__":

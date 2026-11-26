@@ -1,7 +1,9 @@
-"""서울의 현재 조건으로 첫 곡을 고르거나, 시험 날짜로 같은 선곡을 재현한다."""
+"""현재 조건으로 첫 곡을 열고, 주기적으로 장면을 점검해 다음 곡을 제안한다."""
 
 import argparse
 import json
+import tempfile
+import time
 import webbrowser
 from datetime import date
 from pathlib import Path
@@ -20,6 +22,8 @@ DESCRIPTION_WORDS = {
     "cup": ("찻잔", "머그", "컵"),
     "tv": ("TV", "텔레비전"), "remote": ("리모컨",), "couch": ("소파",),
 }
+WEAK_OBJECTS = {"person", "cup", "cell phone", "dining table"}
+DEFAULT_INTERVAL_SECONDS = 30
 
 
 def eligible_playlists(context, catalog):
@@ -33,7 +37,7 @@ def matching_objects(description, objects):
     return [obj for obj in objects if any(word in description for word in DESCRIPTION_WORDS.get(obj, (obj,)))]
 
 
-def select_playlist(context, catalog, objects=None):
+def select_playlist(context, catalog, objects=None, *, current_playlist=None):
     eligible = eligible_playlists(context, catalog)
     if not eligible:
         raise ValueError("현재 시간대·계절·날씨 조합에 등록된 후보가 없습니다.")
@@ -41,10 +45,20 @@ def select_playlist(context, catalog, objects=None):
     cues = {}
     for name, item in eligible.items():
         mentioned = matching_objects(item["description"], observed)
-        cues[name] = mentioned if set(mentioned) - {"person", "cup", "cell phone"} else []
+        cues[name] = mentioned if set(mentioned) - WEAK_OBJECTS else []
 
     supported = {name: item for name, item in eligible.items() if cues[name]}
     activity_observed = bool(supported)
+    if current_playlist is not None:
+        current_name = current_playlist["name"]
+        current_cues = set(cues.get(current_name, ()))
+        if current_cues and all(current_cues.issuperset(found) for found in cues.values()):
+            return current_playlist, "현재 곡이 사진 속 활동에 계속 어울려요."
+        if not activity_observed:
+            skies = (context.weather_category,) if context.weather_category else WEATHER_CATEGORIES
+            current_cells = {f"{season_for(context.moment)}/{context.period}/{sky}" for sky in skies}
+            if current_cells.intersection(current_playlist["categories"]):
+                return current_playlist, "바꿀 만한 활동 단서가 없고 현재 곡이 시간대·계절·확인된 날씨에 맞아요."
     # A single literal match is useful evidence but cannot predetermine the winner.
     # Keep general background alternatives when fewer than two descriptions match.
     candidates = supported if len(supported) >= 2 else {
@@ -68,6 +82,11 @@ def select_playlist(context, catalog, objects=None):
         context_line = str(context)
         instruction = ("특정 활동을 보여 주는 단서가 없다. 공부·식사 등 행동을 추측하지 마라. "
                        "현재 시각과 날씨에 어울리는 음악적 특징을 후보 설명에서 비교해라.")
+    if current_playlist is not None:
+        instruction += (
+            f" 현재 재생 중인 곡은 {current_name}이다. "
+            "현재 곡도 후보에 있고 사진 속 활동에 비슷하게 잘 맞으면 현재 곡을 골라라."
+        )
     sentences = {name: item["description"].rstrip(".").split(". ") for name, item in candidates.items()}
     rows = []
     for name in sorted(candidates):
@@ -115,7 +134,7 @@ def select_first_playlist(context, catalog):
     return select_playlist(context, catalog)
 
 
-def open_first_selection(context, catalog, default_id):
+def start_first_playlist(context, catalog, default_id):
     try:
         item, reason = select_first_playlist(context, catalog)
     except (URLError, TimeoutError, KeyError, ValueError) as error:
@@ -123,7 +142,7 @@ def open_first_selection(context, catalog, default_id):
         item = next((entry for entry in eligible.values() if entry["id"] == default_id), None)
         if item is None:
             print(f"현재 조건에 맞는 기본 후보가 없어 재생을 건너뜁니다. ({error})", flush=True)
-            return 1
+            return None
         reason = f"선곡 실패로 기본 후보 사용 ({error})"
     print(f"{item['id']}번 {item['name']} | {reason}", flush=True)
     url = item["url"]
@@ -132,9 +151,51 @@ def open_first_selection(context, catalog, default_id):
         raise ValueError("선택된 후보에 올바른 유튜브 영상 링크가 없습니다.")
     if not webbrowser.open(url, new=2):
         print("브라우저가 열기 요청을 받지 못했습니다.", flush=True)
-        return 1
+        return None
     print("등록된 유튜브 링크 열기를 요청했습니다. 스피커 출력을 확인해 주세요.", flush=True)
-    return 0
+    return item
+
+
+def open_first_selection(context, catalog, default_id):
+    return 0 if start_first_playlist(context, catalog, default_id) is not None else 1
+
+
+def watch_scene(catalog, current_playlist, weights, interval):
+    from photo_objects import capture_photo, detect_photo_objects
+
+    print(f"Home DJ 2613 | 자동 촬영 간격 {interval}초 | 첫 점검까지 {interval}초 | 종료 Ctrl+C", flush=True)
+    next_check = time.monotonic() + interval
+    while True:
+        time.sleep(max(0, next_check - time.monotonic()))
+        try:
+            with tempfile.TemporaryDirectory(prefix="home-dj-check-") as directory:
+                photo = Path(directory) / "scene.jpg"
+                print("Home DJ 2613 | 주기 점검 촬영 중…", flush=True)
+                capture_photo(photo)
+                context = current_context()
+                objects = detect_photo_objects(photo, weights)
+            print(f"Home DJ 2613 | {context} | 사진 객체: {', '.join(objects) or '없음'}", flush=True)
+            item, reason = select_playlist(context, catalog, objects, current_playlist=current_playlist)
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            print(f"유지 | {current_playlist['name']} | 점검을 완료하지 못했습니다. {error}", flush=True)
+        else:
+            if item["id"] == current_playlist["id"]:
+                print(f"유지 | {current_playlist['name']} | {reason}", flush=True)
+            else:
+                print(f"변경 제안 | 현재 {current_playlist['name']} → {item['id']}번 {item['name']} | {reason}",
+                      flush=True)
+                try:
+                    input("응답 대기 | 자동 촬영 일시정지 | 확인하려면 Enter: ")
+                except (EOFError, OSError):
+                    print("\nHome DJ 2613 | 응답을 받을 수 없어 자동 촬영을 종료합니다.", flush=True)
+                    return
+                next_check = time.monotonic() + interval
+                print(f"Home DJ 2613 | 응답 확인 | 다음 촬영까지 {interval}초", flush=True)
+                continue
+        # Missed ticks are skipped so a slow recommendation cannot cause back-to-back captures.
+        completed_at = time.monotonic()
+        while next_check <= completed_at:
+            next_check += interval
 
 
 def main():
@@ -142,12 +203,17 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--context", action="store_true", help="현재 서울 시각·날씨만 확인")
     mode.add_argument("--now", action="store_true", help="현재 서울 시각·날씨로 첫 곡 재생")
+    mode.add_argument("--watch", action="store_true", help="첫 곡 재생 후 일정 간격으로 촬영해 추천 또는 유지를 판단")
     mode.add_argument("--play", type=date.fromisoformat, metavar="YYYY-MM-DD",
                       help="지정한 시험 날짜의 저녁 선곡 1건을 기본 브라우저에서 열기")
     mode.add_argument("--photo", type=Path, metavar="사진", help="사진 속 객체와 현재 조건으로 추천만 확인")
     parser.add_argument("--weights", type=Path, default=Path(__file__).parent / "Edge_System" / "yolov5s.pt",
                         help="사진 검사에 사용할 로컬 YOLOv5 가중치 경로")
+    parser.add_argument("--interval", type=int, default=DEFAULT_INTERVAL_SECONDS, metavar="초",
+                        help="자동 촬영 간격 (기본 30초, 서비스 기준 1800초)")
     args = parser.parse_args()
+    if args.interval <= 0:
+        parser.error("--interval은 1초 이상이어야 합니다.")
     if args.context:
         print(f"Home DJ 2613 | 현재 입력 | {current_context()}", flush=True)
         return 0
@@ -157,6 +223,19 @@ def main():
     catalog = {item["name"]: item for item in entries}
     if len(catalog) != len(entries):
         raise ValueError("후보 이름이 중복되어 번호를 결정할 수 없습니다.")
+    if args.watch:
+        if not args.weights.expanduser().is_file() or args.weights.suffix.lower() != ".pt":
+            parser.error("자동 촬영에 사용할 YOLOv5 가중치를 --weights로 지정해 주세요.")
+        context = current_context()
+        print(f"Home DJ 2613 | 현재 입력 | {context} | 첫 선곡 중…", flush=True)
+        current_playlist = start_first_playlist(context, catalog, settings["default_playlist_id"])
+        if current_playlist is None:
+            return 1
+        try:
+            watch_scene(catalog, current_playlist, args.weights, args.interval)
+        except KeyboardInterrupt:
+            print("\nHome DJ 2613 | 자동 촬영 종료", flush=True)
+        return 0
     if args.photo is not None:
         from photo_objects import detect_photo_objects
         context = current_context()
