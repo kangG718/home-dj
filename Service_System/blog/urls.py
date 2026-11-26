@@ -4,6 +4,7 @@ from . import views
 
 router = routers.DefaultRouter()
 router.register('Post', views.IntruderImage)
+router.register('recommendations', views.PlaylistRecommendationViewSet, basename='playlist-recommendation')
 
 urlpatterns = [
     path('', views.post_list, name='post_list'),

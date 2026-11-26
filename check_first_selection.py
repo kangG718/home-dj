@@ -8,9 +8,9 @@ import webbrowser
 from datetime import date
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
+from recommendation_player import RecommendationPlayer, youtube_video_id
 from selection_context import WEATHER_CATEGORIES, current_context, demo_context, season_for
 
 
@@ -134,7 +134,13 @@ def select_first_playlist(context, catalog):
     return select_playlist(context, catalog)
 
 
-def start_first_playlist(context, catalog, default_id):
+def open_playlist(item):
+    url = item["url"]
+    youtube_video_id(url)
+    return webbrowser.open(url, new=2)
+
+
+def start_first_playlist(context, catalog, default_id, *, player=None):
     try:
         item, reason = select_first_playlist(context, catalog)
     except (URLError, TimeoutError, KeyError, ValueError) as error:
@@ -145,14 +151,16 @@ def start_first_playlist(context, catalog, default_id):
             return None
         reason = f"선곡 실패로 기본 후보 사용 ({error})"
     print(f"{item['id']}번 {item['name']} | {reason}", flush=True)
-    url = item["url"]
-    parts = urlsplit(url)
-    if parts.scheme != "https" or parts.netloc != "www.youtube.com" or parts.path != "/watch" or not parse_qs(parts.query).get("v"):
-        raise ValueError("선택된 후보에 올바른 유튜브 영상 링크가 없습니다.")
-    if not webbrowser.open(url, new=2):
+    if player is not None:
+        print("Home DJ 재생 화면에서 첫 곡의 시작을 확인합니다.", flush=True)
+        if not player.play(item):
+            raise RuntimeError("첫 곡의 재생을 시작하지 못했습니다.")
+        print(f"재생 시작 확인 | {item['name']}", flush=True)
+    elif not open_playlist(item):
         print("브라우저가 열기 요청을 받지 못했습니다.", flush=True)
         return None
-    print("등록된 유튜브 링크 열기를 요청했습니다. 스피커 출력을 확인해 주세요.", flush=True)
+    else:
+        print("등록된 유튜브 링크 열기를 요청했습니다. 스피커 출력을 확인해 주세요.", flush=True)
     return item
 
 
@@ -160,9 +168,41 @@ def open_first_selection(context, catalog, default_id):
     return 0 if start_first_playlist(context, catalog, default_id) is not None else 1
 
 
-def watch_scene(catalog, current_playlist, weights, interval):
+def handle_recommendation_response(publisher, recommendation, catalog, current_playlist, player):
+    recommendation_id = recommendation["id"]
+    print(f"서버 응답 대기 | 추천 {recommendation_id}번 | 자동 촬영 일시정지", flush=True)
+    decision = publisher.wait_for_decision(recommendation_id)
+    if decision != "approved":
+        result = "현재 곡 유지" if decision == "rejected" else "추천 종료"
+        print(f"{result} | 추천 {recommendation_id}번 | {current_playlist['name']}", flush=True)
+        return current_playlist
+
+    suggested_id = recommendation["suggested_playlist_id"]
+    if suggested_id == current_playlist["id"]:
+        print(f"승인 응답 | 추천 {recommendation_id}번 | 이미 현재 곡입니다.", flush=True)
+        return current_playlist
+    suggested = next((item for item in catalog.values() if item["id"] == suggested_id), None)
+    try:
+        if suggested is None:
+            raise ValueError("목록에 등록된 추천곡을 찾을 수 없습니다.")
+        print(f"승인 응답 | 추천 {recommendation_id}번 | {suggested['name']} 재생 확인 중", flush=True)
+        if not player.play(suggested):
+            print(f"이전 곡 재생 확인 | {current_playlist['name']}", flush=True)
+            return current_playlist
+    except (OSError, ValueError) as error:
+        print(f"승인 처리 실패 | 추천 {recommendation_id}번 | {error} | 현재 곡 유지", flush=True)
+        return current_playlist
+    print(f"재생 전환 확인 | 추천 {recommendation_id}번 | {suggested['name']}", flush=True)
+    return suggested
+
+
+def watch_scene(catalog, current_playlist, weights, interval, *, publisher=None, player=None):
     from photo_objects import capture_photo, detect_photo_objects
 
+    if publisher is not None:
+        pending = publisher.pending()
+        if pending is not None:
+            current_playlist = handle_recommendation_response(publisher, pending, catalog, current_playlist, player)
     print(f"Home DJ 2613 | 자동 촬영 간격 {interval}초 | 첫 점검까지 {interval}초 | 종료 Ctrl+C", flush=True)
     next_check = time.monotonic() + interval
     while True:
@@ -174,24 +214,34 @@ def watch_scene(catalog, current_playlist, weights, interval):
                 capture_photo(photo)
                 context = current_context()
                 objects = detect_photo_objects(photo, weights)
-            print(f"Home DJ 2613 | {context} | 사진 객체: {', '.join(objects) or '없음'}", flush=True)
-            item, reason = select_playlist(context, catalog, objects, current_playlist=current_playlist)
+                print(f"Home DJ 2613 | {context} | 사진 객체: {', '.join(objects) or '없음'}", flush=True)
+                item, reason = select_playlist(context, catalog, objects, current_playlist=current_playlist)
+                changed = item["id"] != current_playlist["id"]
+                if changed and publisher is not None:
+                    recommendation, created = publisher.publish(photo, objects, context, current_playlist, item, reason)
+                    status = "서버 게시 완료" if created else "기존 제안 응답 대기"
+                    print(f"{status} | 사진 {recommendation['post']}번 | 추천 {recommendation['id']}번", flush=True)
         except (OSError, RuntimeError, ValueError, KeyError) as error:
             print(f"유지 | {current_playlist['name']} | 점검을 완료하지 못했습니다. {error}", flush=True)
         else:
-            if item["id"] == current_playlist["id"]:
-                print(f"유지 | {current_playlist['name']} | {reason}", flush=True)
-            else:
-                print(f"변경 제안 | 현재 {current_playlist['name']} → {item['id']}번 {item['name']} | {reason}",
-                      flush=True)
-                try:
-                    input("응답 대기 | 자동 촬영 일시정지 | 확인하려면 Enter: ")
-                except (EOFError, OSError):
-                    print("\nHome DJ 2613 | 응답을 받을 수 없어 자동 촬영을 종료합니다.", flush=True)
-                    return
+            if changed:
+                if publisher is None or created:
+                    print(f"변경 제안 | 현재 {current_playlist['name']} → {item['id']}번 {item['name']} | {reason}",
+                          flush=True)
+                if publisher is not None:
+                    current_playlist = handle_recommendation_response(
+                        publisher, recommendation, catalog, current_playlist, player,
+                    )
+                else:
+                    try:
+                        input("응답 대기 | 자동 촬영 일시정지 | 확인하려면 Enter: ")
+                    except (EOFError, OSError):
+                        print("\nHome DJ 2613 | 응답을 받을 수 없어 자동 촬영을 종료합니다.", flush=True)
+                        return
                 next_check = time.monotonic() + interval
                 print(f"Home DJ 2613 | 응답 확인 | 다음 촬영까지 {interval}초", flush=True)
                 continue
+            print(f"유지 | {current_playlist['name']} | {reason}", flush=True)
         # Missed ticks are skipped so a slow recommendation cannot cause back-to-back captures.
         completed_at = time.monotonic()
         while next_check <= completed_at:
@@ -211,9 +261,12 @@ def main():
                         help="사진 검사에 사용할 로컬 YOLOv5 가중치 경로")
     parser.add_argument("--interval", type=int, default=DEFAULT_INTERVAL_SECONDS, metavar="초",
                         help="자동 촬영 간격 (기본 30초, 서비스 기준 1800초)")
+    parser.add_argument("--publish", action="store_true", help="--watch의 제안을 서버에 게시하고 승인·유지 응답을 받음")
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("--interval은 1초 이상이어야 합니다.")
+    if args.publish and not args.watch:
+        parser.error("--publish는 --watch와 함께 사용해 주세요.")
     if args.context:
         print(f"Home DJ 2613 | 현재 입력 | {current_context()}", flush=True)
         return 0
@@ -226,15 +279,30 @@ def main():
     if args.watch:
         if not args.weights.expanduser().is_file() or args.weights.suffix.lower() != ".pt":
             parser.error("자동 촬영에 사용할 YOLOv5 가중치를 --weights로 지정해 주세요.")
-        context = current_context()
-        print(f"Home DJ 2613 | 현재 입력 | {context} | 첫 선곡 중…", flush=True)
-        current_playlist = start_first_playlist(context, catalog, settings["default_playlist_id"])
-        if current_playlist is None:
-            return 1
+        publisher = None
+        player = None
         try:
-            watch_scene(catalog, current_playlist, args.weights, args.interval)
+            if args.publish:
+                from recommendation_publisher import RecommendationPublisher
+
+                publisher = RecommendationPublisher.from_environment()
+                player = RecommendationPlayer()
+            context = current_context()
+            print(f"Home DJ 2613 | 현재 입력 | {context} | 첫 선곡 중…", flush=True)
+            current_playlist = start_first_playlist(context, catalog, settings["default_playlist_id"], player=player)
+            if current_playlist is None:
+                return 1
+            watch_scene(catalog, current_playlist, args.weights, args.interval, publisher=publisher, player=player)
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            print(f"Home DJ 2613 | 실행 중단 | {error}", flush=True)
+            return 1
         except KeyboardInterrupt:
             print("\nHome DJ 2613 | 자동 촬영 종료", flush=True)
+        finally:
+            if player is not None:
+                player.close()
+            if publisher is not None:
+                publisher.close()
         return 0
     if args.photo is not None:
         from photo_objects import detect_photo_objects

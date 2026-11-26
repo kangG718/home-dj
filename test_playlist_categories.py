@@ -7,7 +7,7 @@ from datetime import datetime
 from io import BytesIO, StringIO
 from itertools import product
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from check_first_selection import eligible_playlists, select_playlist, watch_scene
 from selection_context import SEOUL, SelectionContext
@@ -193,6 +193,57 @@ class PlaylistCategoryTests(unittest.TestCase):
         self.assertIn("변경 제안 | 현재 겨울 저녁 재즈 → 3번 집중 로파이", output.getvalue())
         self.assertIn("응답 확인 | 다음 촬영까지 30초", output.getvalue())
         open_link.assert_not_called()
+
+    def test_server_response_finishes_before_timer_restarts(self):
+        winter = context("겨울", "저녁", "화창")
+        initial = self.catalog["겨울 저녁 재즈"]
+        local_suggestion = self.catalog["집중 로파이"]
+        stored_suggestion = self.catalog["집중 피아노"]
+        for decision, can_open, expected in (
+            ("approved", True, stored_suggestion),
+            ("approved", False, initial),
+            ("rejected", True, initial),
+        ):
+            with self.subTest(decision=decision, can_open=can_open):
+                publisher = Mock()
+                publisher.pending.return_value = None
+                publisher.publish.return_value = ({
+                    "id": 21, "post": 11, "suggested_playlist_id": stored_suggestion["id"],
+                }, False)
+                player = Mock()
+                player.play.return_value = can_open
+                output = StringIO()
+                with (
+                    redirect_stdout(output),
+                    patch("check_first_selection.time.sleep", side_effect=[None, None, KeyboardInterrupt]) as sleep,
+                    patch("check_first_selection.time.monotonic", side_effect=[0, 0, 120, 120, 151, 151]),
+                    patch("check_first_selection.current_context", return_value=winter),
+                    patch("check_first_selection.select_playlist", side_effect=[
+                        (local_suggestion, "공부"), (expected, "유지"),
+                    ]) as select,
+                    patch("photo_objects.capture_photo") as capture,
+                    patch("photo_objects.detect_photo_objects", return_value=("book",)),
+                    patch("check_first_selection.webbrowser.open", return_value=can_open) as open_link,
+                    patch("builtins.input") as terminal_response,
+                ):
+                    def respond(_):
+                        self.assertEqual(sleep.call_count, 1)
+                        self.assertEqual(capture.call_count, 1)
+                        return decision
+
+                    publisher.wait_for_decision.side_effect = respond
+                    with self.assertRaises(KeyboardInterrupt):
+                        watch_scene(self.catalog, initial, Path("yolov5s.pt"), 30, publisher=publisher, player=player)
+                publisher.wait_for_decision.assert_called_once_with(21)
+                terminal_response.assert_not_called()
+                self.assertIs(select.call_args_list[1].kwargs["current_playlist"], expected)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list][:2], [30, 30])
+                self.assertIn("응답 확인 | 다음 촬영까지 30초", output.getvalue())
+                open_link.assert_not_called()
+                if decision == "approved":
+                    player.play.assert_called_once_with(stored_suggestion)
+                else:
+                    player.play.assert_not_called()
 
 
 if __name__ == "__main__":

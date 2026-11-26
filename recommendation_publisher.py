@@ -1,0 +1,128 @@
+"""Send a photographed change proposal to the photo blog service."""
+
+import os
+import time
+from urllib.parse import urlsplit
+
+import requests
+
+from selection_context import season_for
+
+
+POLL_INTERVAL_SECONDS = 2
+
+
+class PhotoServerHTTPError(OSError):
+    def __init__(self, path, status_code):
+        super().__init__(f"사진 서버 요청을 처리하지 못했습니다 ({path}, HTTP {status_code}).")
+        self.status_code = status_code
+
+
+class RecommendationPublisher:
+    def __init__(self, host, username, password):
+        parts = urlsplit(host)
+        local_http = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1")
+        if (
+            not parts.hostname or (parts.scheme != "https" and not local_http)
+            or parts.username is not None or parts.path not in ("", "/") or parts.query or parts.fragment
+        ):
+            raise ValueError("사진 서버 주소에 HTTPS 또는 로컬 HTTP 주소를 지정해 주세요.")
+        self.host = host.rstrip("/")
+        self.session = requests.Session()
+        if local_http:
+            self.session.trust_env = False
+        try:
+            response = self.request("POST", "/api-token-auth/", data={"username": username, "password": password})
+            token = response["token"]
+            if not isinstance(token, str) or not token:
+                raise ValueError("사진 서버의 인증 응답이 올바르지 않습니다.")
+            self.session.headers.update({"Authorization": f"Token {token}"})
+        except (OSError, ValueError, KeyError):
+            self.close()
+            raise
+
+    @classmethod
+    def from_environment(cls):
+        username = os.environ.get("PHOTO_BLOG_USERNAME")
+        password = os.environ.get("PHOTO_BLOG_PASSWORD")
+        if not username or not password:
+            raise ValueError("사진 서버 로그인 환경변수 PHOTO_BLOG_USERNAME/PASSWORD를 설정해 주세요.")
+        return cls(os.environ.get("PHOTO_BLOG_HOST", "http://127.0.0.1:8000"), username, password)
+
+    def close(self):
+        self.session.close()
+
+    def request(self, method, path, **kwargs):
+        response = self.session.request(method, self.host + path, timeout=10, allow_redirects=False, **kwargs)
+        if not 200 <= response.status_code < 300:
+            raise PhotoServerHTTPError(path, response.status_code)
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError("사진 서버 응답의 형식이 올바르지 않습니다.")
+        return data
+
+    def pending(self):
+        pending = self.request("GET", "/api_root/recommendations/", params={"status": "pending"})["results"]
+        return pending[0] if pending else None
+
+    def wait_for_decision(self, recommendation_id):
+        if type(recommendation_id) is not int or recommendation_id <= 0:
+            raise ValueError("추천 번호가 올바르지 않습니다.")
+        path = f"/api_root/recommendations/{recommendation_id}/"
+        while True:
+            try:
+                recommendation = self.request("GET", path)
+            except PhotoServerHTTPError as error:
+                if error.status_code in (404, 410):
+                    return "closed"
+                if error.status_code < 500 and error.status_code != 429:
+                    raise
+            except (requests.ConnectionError, requests.Timeout):
+                pass
+            else:
+                if recommendation["id"] != recommendation_id:
+                    raise ValueError("요청한 추천 번호와 받은 추천 번호가 다릅니다.")
+                status = recommendation["status"]
+                if status in ("approved", "rejected", "closed"):
+                    return status
+                if status != "pending":
+                    raise ValueError("알 수 없는 추천 상태입니다.")
+            time.sleep(POLL_INTERVAL_SECONDS)
+
+    def publish(self, photo, objects, context, current, suggested, reason):
+        pending = self.pending()
+        if pending is not None:
+            return pending, False
+
+        title = f"Home DJ 2613 | {context.moment:%Y-%m-%d %H:%M:%S}"
+        with photo.open("rb") as image:
+            post = self.request(
+                "POST", "/api_root/Post/",
+                data={"title": title, "text": f"검출 객체: {', '.join(objects) or '없음'}"},
+                files={"image": ("home-dj.jpg", image, "image/jpeg")},
+            )
+        data = {
+            "post": post["id"],
+            "current_playlist_id": current["id"],
+            "current_playlist_name": current["name"],
+            "suggested_playlist_id": suggested["id"],
+            "suggested_playlist_name": suggested["name"],
+            "reason": reason,
+            "scene": {
+                "captured_at": context.moment.isoformat(),
+                "objects": list(objects),
+                "period": context.period,
+                "season": season_for(context.moment),
+                "weather_category": context.weather_category,
+                "weather": context.weather,
+            },
+        }
+        try:
+            try:
+                result = self.request("POST", "/api_root/recommendations/", json=data)
+            except (requests.ConnectionError, requests.Timeout):
+                # A retry for this photo uses the same recommendation on the server.
+                result = self.request("POST", "/api_root/recommendations/", json=data)
+        except (OSError, ValueError) as error:
+            raise OSError(f"사진 {data['post']}번을 게시했으나 추천 등록을 확인하지 못했습니다. {error}") from error
+        return result, True
