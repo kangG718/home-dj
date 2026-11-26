@@ -2,93 +2,261 @@
   "default_playlist_id": 5,
   "playlists": [
     {
-      "id": 2,
-      "name": "집중 피아노",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
-      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 네오클래식 피아노 연주 모음. 가사 없이 조용한 피아노 선율을 들으며 집중하고 싶을 때 고른다.",
-      "url": "https://www.youtube.com/watch?v=aDILEuc9Qkk"
+      "id": 13,
+      "name": "사월 아침의 보사노바",
+      "category": {"period": "오전", "season": "봄", "weather": "화창"},
+      "description": "밝은 재즈와 보사노바 리듬으로 하루를 여는 연주 모음. 봄볕이 드는 식탁에 아침을 차릴 때 가볍게 틀기 좋다.",
+      "url": "https://www.youtube.com/watch?v=bLqIJW3h-to"
     },
     {
-      "id": 3,
-      "name": "집중 로파이",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
-      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 로파이 힙합. 일정하게 반복되는 드럼 비트에 맞춰 집중하고 싶을 때 고른다.",
-      "url": "https://www.youtube.com/watch?v=lTRiuFIWV54"
+      "id": 14,
+      "name": "느릿한 봄 아침 비트",
+      "category": {"period": "오전", "season": "봄", "weather": "흐림"},
+      "description": "힘을 뺀 로파이 비트가 차분하게 이어지는 봄 아침 믹스. 흐린 날 책상 앞에서 천천히 하루 일과를 시작할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=7AbUsdAi68k"
     },
     {
-      "id": 4,
-      "name": "브런치 어쿠스틱",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
-      "description": "그릇과 숟가락을 꺼내 간식을 먹거나 식사할 때 어울리는 어쿠스틱 인디 팝과 포크. 기타 반주와 보컬이 식탁에 느긋한 카페 분위기를 더한다.",
-      "url": "https://www.youtube.com/watch?v=qLmYtSG2TUA"
+      "id": 15,
+      "name": "봄비 내리는 아침 피아노",
+      "category": {"period": "오전", "season": "봄", "weather": "비"},
+      "description": "비 내리는 아침을 주제로 한 잔잔한 피아노 모음. 창가에 앉아 책을 읽거나 차를 마시는 동안 선율을 따라가기 좋다.",
+      "url": "https://www.youtube.com/watch?v=OB1Bc6d_i0c"
     },
     {
-      "id": 5,
-      "name": "휴식 기타",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
-      "description": "집에서 편하게 틀어 두기 좋은 핑거스타일 기타 연주. 나른한 오후의 배경음악으로 듣거나, 과제를 마치고 리모컨을 들고 소파에서 TV를 보며 쉴 때 어울린다. 기타 선율이 가사 없이 잔잔하게 흐른다.",
-      "url": "https://www.youtube.com/watch?v=itVxWqJ0IyM"
+      "id": 16,
+      "name": "봄 소풍 보사노바",
+      "category": {"period": "오후", "season": "봄", "weather": "화창"},
+      "description": "기분 좋은 재즈 선율과 보사노바 리듬이 이어지는 오후 믹스. 해가 비치는 오후에 간식을 차리거나 사람들과 이야기를 나눌 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=TrZgS4TG22E"
     },
     {
-      "id": 6,
-      "name": "아침 인디 팝",
-      "seasons": ["전체"],
-      "time_periods": ["오전"],
-      "description": "아침에 커튼을 열고 하루를 시작할 때 어울리는 밝은 인디 팝과 포크. 경쾌한 멜로디와 보컬을 들으며 서서히 활기를 내고 싶을 때 고른다.",
-      "url": "https://www.youtube.com/watch?v=TMb0Q7O6nN4"
+      "id": 17,
+      "name": "구름 아래 작업실 로파이",
+      "category": {"period": "오후", "season": "봄", "weather": "흐림"},
+      "description": "부담 없이 듣는 오후용 로파이 비트 모음. 구름이 낀 날 책을 펴거나 노트북으로 과제를 할 때 일정한 박자가 흐름을 이어 준다.",
+      "url": "https://www.youtube.com/watch?v=deD6haMloLQ"
     },
     {
-      "id": 7,
-      "name": "비 오는 날 보사노바",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
-      "weather": ["비"],
-      "description": "집에서 듣는 빗소리와 어울리는 카페 재즈와 보사노바. 여유롭게 흔들리는 리듬을 느끼며 느긋하게 시간을 보내고 싶을 때 고른다.",
-      "url": "https://www.youtube.com/watch?v=amYHordqE-s"
+      "id": 18,
+      "name": "봄 빗소리 재즈 비트",
+      "category": {"period": "오후", "season": "봄", "weather": "비"},
+      "description": "비 오는 날의 로파이 비트와 재즈가 어우러지는 믹스. 빗소리가 들리는 오후에 독서나 작업을 이어갈 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=oeciSMPCG64"
+    },
+    {
+      "id": 19,
+      "name": "봄 강변 노을 재즈",
+      "category": {"period": "저녁", "season": "봄", "weather": "화창"},
+      "description": "봄 강변 카페의 해 질 녘을 떠올리는 부드러운 보사노바와 재즈 모음. 날이 갠 저녁에 식탁에 둘러앉아 이야기할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=uvlojzSdlHI"
+    },
+    {
+      "id": 20,
+      "name": "구름 낀 저녁의 클래식",
+      "category": {"period": "저녁", "season": "봄", "weather": "흐림"},
+      "description": "사티의 짐노페디와 드뷔시의 달빛이 들어 있는 저녁 클래식 모음. 흐린 봄 저녁 소파에서 쉬거나 조용히 책장을 넘길 때 듣기 좋다.",
+      "url": "https://www.youtube.com/watch?v=baSgCddEHQg"
+    },
+    {
+      "id": 21,
+      "name": "봄비 티 라운지 재즈",
+      "category": {"period": "저녁", "season": "봄", "weather": "비"},
+      "description": "따뜻한 피아노와 브러시 드럼, 부드러운 베이스가 어우러진 스무드 재즈. 봄비가 내리는 저녁 찻잔을 옆에 두고 천천히 쉬고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=6GN42CT4FGY"
+    },
+    {
+      "id": 22,
+      "name": "여름 아침 보사노바",
+      "category": {"period": "오전", "season": "여름", "weather": "화창"},
+      "description": "부드러운 보사노바와 느긋한 카페 재즈가 흐른다. 햇살이 드는 아침에 음식을 준비하거나 식탁에 앉아 있을 때 틀기 좋다.",
+      "url": "https://www.youtube.com/watch?v=iuh6h1mWpgo"
+    },
+    {
+      "id": 23,
+      "name": "구름 낀 아침 재즈홉",
+      "category": {"period": "오전", "season": "여름", "weather": "흐림"},
+      "description": "재즈풍 멜로디와 로파이 비트를 엮은 커피 테마의 믹스다. 흐린 아침에 컵을 옆에 두고 조용히 하루를 시작할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=IP-tFgADP4M"
+    },
+    {
+      "id": 24,
+      "name": "여름 아침 빗소리 기타",
+      "category": {"period": "오전", "season": "여름", "weather": "비"},
+      "description": "어쿠스틱 기타 연주 사이로 빗소리가 들리는 모음이다. 비 오는 아침 조용히 책장을 넘길 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=ToMr_yMTHpc"
     },
     {
       "id": 8,
       "name": "집안일 펑크·디스코",
-      "seasons": ["전체"],
-      "time_periods": ["전체"],
+      "category": {"period": "오후", "season": "여름", "weather": "화창"},
+      "also_fits": {"period": ["오전", "오후"], "season": ["봄", "여름", "가을", "겨울"], "weather": ["화창", "흐림", "비"]},
       "description": "청소하거나 빨래를 개면서 박자를 타고 싶을 때 어울리는 1970년대 미국 재즈 펑크와 디스코 믹스. 몸을 움직이는 동안 힘 있는 그루브를 듣고 싶을 때 고른다.",
       "url": "https://www.youtube.com/watch?v=takqjhI44ps"
     },
     {
+      "id": 25,
+      "name": "나른한 여름 오후 칠합",
+      "category": {"period": "오후", "season": "여름", "weather": "흐림"},
+      "description": "칠합과 로파이 비트를 느긋하게 들을 수 있는 오후 믹스다. 흐린 낮 소파에서 쉬거나 잠시 손을 놓고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=ybsOHVrptBM"
+    },
+    {
+      "id": 26,
+      "name": "장맛비 카페 재즈",
+      "category": {"period": "오후", "season": "여름", "weather": "비"},
+      "description": "빗소리와 부드러운 스무드 재즈를 함께 담았다. 소나기가 지나가는 오후에 창가에서 커피를 마시거나 책을 읽을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=EdyN0W-tIU4"
+    },
+    {
       "id": 9,
       "name": "여름 저녁 재즈",
-      "seasons": ["여름"],
-      "time_periods": ["저녁"],
+      "category": {"period": "저녁", "season": "여름", "weather": "화창"},
       "description": "여름 저녁, 해가 지는 물가의 테라스에 앉아 있는 듯한 스무드 재즈와 보사노바. 더운 하루를 마치고 산뜻한 리듬으로 쉬고 싶을 때 어울린다.",
       "url": "https://www.youtube.com/watch?v=3i1HRnnemlg"
     },
     {
-      "id": 10,
-      "name": "겨울 저녁 재즈",
-      "seasons": ["겨울"],
-      "time_periods": ["저녁"],
-      "description": "겨울 저녁, 눈 내리는 거리의 작은 카페를 떠올리게 하는 포근한 재즈 연주. 해가 일찍 진 날 집 안에서 따뜻한 차와 함께 쉬고 싶을 때 어울린다.",
-      "url": "https://www.youtube.com/watch?v=2-Dl-I2Dedo"
+      "id": 27,
+      "name": "여름 해질녘 라운지",
+      "category": {"period": "저녁", "season": "여름", "weather": "흐림"},
+      "description": "깊은 베이스와 부드럽게 울리는 기타를 담은 다운템포 라운지 믹스다. 구름 낀 여름 저녁에 거실에서 쉬며 들을 만하다.",
+      "url": "https://www.youtube.com/watch?v=XFvXO6gciy8"
+    },
+    {
+      "id": 28,
+      "name": "여름 빗밤 시티팝",
+      "category": {"period": "저녁", "season": "여름", "weather": "비"},
+      "description": "비 내리는 도시의 밤을 주제로 한 시티팝 믹스다. 여름비가 내리는 저녁에 창밖을 보며 하루를 마무리할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=Maviet8op0k"
+    },
+    {
+      "id": 6,
+      "name": "아침 인디 팝",
+      "category": {"period": "오전", "season": "가을", "weather": "화창"},
+      "description": "아침에 커튼을 열고 하루를 시작할 때 어울리는 밝은 인디 팝과 포크. 경쾌한 멜로디와 보컬을 들으며 서서히 활기를 내고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=TMb0Q7O6nN4"
+    },
+    {
+      "id": 4,
+      "name": "브런치 어쿠스틱",
+      "category": {"period": "오전", "season": "가을", "weather": "흐림"},
+      "also_fits": {"period": ["오전", "오후", "저녁"], "season": ["봄", "여름", "가을", "겨울"], "weather": ["화창", "흐림", "비"]},
+      "description": "그릇과 숟가락을 꺼내 간식을 먹거나 식사할 때 어울리는 어쿠스틱 인디 팝과 포크. 기타 반주와 보컬이 식탁에 느긋한 카페 분위기를 더한다.",
+      "url": "https://www.youtube.com/watch?v=qLmYtSG2TUA"
+    },
+    {
+      "id": 7,
+      "name": "비 오는 날 보사노바",
+      "category": {"period": "오전", "season": "가을", "weather": "비"},
+      "description": "집에서 듣는 빗소리와 어울리는 카페 재즈와 보사노바. 여유롭게 흔들리는 리듬을 느끼며 느긋하게 시간을 보내고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=amYHordqE-s"
     },
     {
       "id": 11,
       "name": "오후 카페 재즈",
-      "seasons": ["전체"],
-      "time_periods": ["오후"],
+      "category": {"period": "오후", "season": "가을", "weather": "화창"},
       "description": "오후에 집을 카페처럼 편안하게 채워 주는 재즈 연주. 피아노와 색소폰, 기타가 어우러져 낮에 가볍게 틀어 두기 좋다.",
       "url": "https://www.youtube.com/watch?v=hnamJlJpJDo"
     },
     {
+      "id": 3,
+      "name": "집중 로파이",
+      "category": {"period": "오후", "season": "가을", "weather": "흐림"},
+      "also_fits": {"period": ["오전", "오후", "저녁"], "season": ["봄", "여름", "가을", "겨울"], "weather": ["화창", "흐림", "비"]},
+      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 로파이 힙합. 일정하게 반복되는 드럼 비트에 맞춰 집중하고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=lTRiuFIWV54"
+    },
+    {
+      "id": 2,
+      "name": "집중 피아노",
+      "category": {"period": "오후", "season": "가을", "weather": "비"},
+      "also_fits": {"period": ["오전", "오후", "저녁"], "season": ["봄", "여름", "가을", "겨울"], "weather": ["화창", "흐림", "비"]},
+      "description": "책을 펴고 옆에 휴대폰을 둔 채 읽거나 공부할 때 어울리는 네오클래식 피아노 연주 모음. 가사 없이 조용한 피아노 선율을 들으며 집중하고 싶을 때 고른다.",
+      "url": "https://www.youtube.com/watch?v=aDILEuc9Qkk"
+    },
+    {
+      "id": 5,
+      "name": "휴식 기타",
+      "category": {"period": "저녁", "season": "가을", "weather": "화창"},
+      "also_fits": {"period": ["오전", "오후", "저녁"], "season": ["봄", "여름", "가을", "겨울"], "weather": ["화창", "흐림", "비"]},
+      "description": "집에서 편하게 틀어 두기 좋은 핑거스타일 기타 연주. 나른한 오후의 배경음악으로 듣거나, 과제를 마치고 리모컨을 들고 소파에서 TV를 보며 쉴 때 어울린다. 기타 선율이 가사 없이 잔잔하게 흐른다.",
+      "url": "https://www.youtube.com/watch?v=itVxWqJ0IyM"
+    },
+    {
       "id": 12,
       "name": "하루 끝 피아노와 바이올린",
-      "seasons": ["전체"],
-      "time_periods": ["저녁", "밤"],
+      "category": {"period": "저녁", "season": "가을", "weather": "흐림"},
       "description": "저녁부터 늦은 밤까지 하루를 조용히 마무리할 때 어울리는 피아노와 바이올린 연주. 보컬과 드럼 없이 두 악기의 선율이 잔잔하게 이어진다.",
       "url": "https://www.youtube.com/watch?v=YN1alAFsyW8"
+    },
+    {
+      "id": 29,
+      "name": "가을비 저녁 빈티지 재즈",
+      "category": {"period": "저녁", "season": "가을", "weather": "비"},
+      "description": "비 내리는 가을 저녁에 듣기 좋은 보컬 재즈 모음. 부드러운 피아노와 브러시 드럼, 관악기 선율이 느긋하게 어우러진다.",
+      "url": "https://www.youtube.com/watch?v=SJXQV0Bm30c"
+    },
+    {
+      "id": 30,
+      "name": "겨울 햇살 모닝 보사노바",
+      "category": {"period": "오전", "season": "겨울", "weather": "화창"},
+      "description": "재즈와 보사노바를 엮어 산뜻한 리듬으로 겨울 아침을 여는 선곡이다. 아침 식탁을 차리거나 맑은 날 외출을 준비할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=0zpzdcFGRhU"
+    },
+    {
+      "id": 31,
+      "name": "잿빛 아침의 소프트 재즈",
+      "category": {"period": "오전", "season": "겨울", "weather": "흐림"},
+      "description": "가사 없는 피아노 재즈가 느긋한 템포로 이어진다. 흐린 겨울 아침, 한 잔의 커피와 함께 천천히 몸을 깨울 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=tijEeVUPtFI"
+    },
+    {
+      "id": 32,
+      "name": "겨울비 모닝 재즈홉",
+      "category": {"period": "오전", "season": "겨울", "weather": "비"},
+      "description": "비 오는 카페의 분위기에 로파이 재즈홉 비트를 더한 믹스다. 젖은 창밖을 보며 오전 일과를 준비하거나 책상에서 집중할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=qq9GqjD9tPA"
+    },
+    {
+      "id": 33,
+      "name": "겨울 햇살 인디 포크",
+      "category": {"period": "오후", "season": "겨울", "weather": "화창"},
+      "description": "겨울을 주제로 한 인디 포크와 어쿠스틱 노래가 이어진다. 햇빛 드는 오후, 집안일을 하면서 가사가 있는 음악을 즐기고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=BH2jJnDdFh4"
+    },
+    {
+      "id": 34,
+      "name": "흐린 겨울 낮의 칠합",
+      "category": {"period": "오후", "season": "겨울", "weather": "흐림"},
+      "description": "칠합 뮤직의 겨울 모음집으로 재즈 느낌의 로파이 힙합 비트가 흐른다. 구름 낀 오후, 책을 읽거나 과제를 하며 박자를 타고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=hcg-7s1-eS8"
+    },
+    {
+      "id": 35,
+      "name": "겨울 빗창가 클래식",
+      "category": {"period": "오후", "season": "겨울", "weather": "비"},
+      "description": "할리돈 뮤직이 비 오는 날에 맞춰 고른 차분한 피아노곡과 관현악곡이 이어진다. 겨울비가 내리는 오후, 조용히 독서하거나 생각을 정리할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=0bvTujU2Zjk"
+    },
+    {
+      "id": 10,
+      "name": "겨울 저녁 재즈",
+      "category": {"period": "저녁", "season": "겨울", "weather": "화창"},
+      "description": "겨울 저녁, 눈 내리는 거리의 작은 카페를 떠올리게 하는 포근한 재즈 연주. 해가 일찍 진 날 집 안에서 따뜻한 차와 함께 쉬고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=2-Dl-I2Dedo"
+    },
+    {
+      "id": 36,
+      "name": "겨울 저녁의 피아노와 첼로",
+      "category": {"period": "저녁", "season": "겨울", "weather": "흐림"},
+      "description": "잔잔한 피아노와 부드러운 첼로 선율로 겨울밤의 정서를 담은 연주 모음이다. 흐린 날 저녁, 조명을 낮추고 소파에서 하루를 마무리할 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=2CRdMizFr4o"
+    },
+    {
+      "id": 37,
+      "name": "겨울비 내리는 밤의 클래식 피아노",
+      "category": {"period": "저녁", "season": "겨울", "weather": "비"},
+      "description": "클래식 피아노 연주에 부드러운 빗소리와 먼 천둥소리를 곁들인 모음이다. 비 내리는 겨울 저녁, 책을 덮고 잠들기 전 쉬고 싶을 때 어울린다.",
+      "url": "https://www.youtube.com/watch?v=vMgXgL8LIxY"
     }
   ]
 }

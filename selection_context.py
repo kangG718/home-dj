@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 
 SEOUL = ZoneInfo("Asia/Seoul")
+WEATHER_CATEGORIES = ("화창", "흐림", "비")
 WEATHER_URL = (
     "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780"
     "&current=temperature_2m,weather_code&timezone=Asia%2FSeoul"
@@ -50,13 +51,15 @@ class SelectionContext:
             return "오전"
         if 12 <= hour < 18:
             return "오후"
-        if 18 <= hour < 22:
-            return "저녁"
-        return "밤"
+        return "저녁"
 
     @property
-    def rain_category(self):
-        if self.weather_code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+    def weather_category(self):
+        if self.weather_code in (0, 1):
+            return "화창"
+        if self.weather_code in (2, 3, 45, 48, 71, 73, 75, 77, 85, 86):
+            return "흐림"
+        if self.weather_code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99):
             return "비"
         return None
 
