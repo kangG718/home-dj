@@ -1,10 +1,16 @@
 package com.example.photoviewer;
 
+import android.Manifest;
 import android.net.Uri;
 import android.content.Intent;
 import android.os.AsyncTask;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.EditorInfo;
@@ -12,6 +18,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.RadioGroup;
@@ -24,7 +31,11 @@ import androidx.appcompat.widget.SwitchCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
+
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -38,11 +49,15 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String LOCAL_URL = "http://127.0.0.1:8000";
+    static final String LOCAL_URL = "http://127.0.0.1:8000";
+    private static final long RECOMMENDATION_CHECK_MS = 5000;
     // Set cloudUrl in the ignored local.properties file before building the cloud version.
     private static final String CLOUD_URL = BuildConfig.CLOUD_URL;
     String site_url = CLOUD_URL.isEmpty() ? LOCAL_URL : CLOUD_URL;
@@ -50,7 +65,21 @@ public class MainActivity extends AppCompatActivity {
     CloadImage taskDownload;
     PutPost taskUpload;
     private Button loadButton;
+    private Button openRecommendation;
+    private String recommendationToken;
+    private boolean recommendationsAvailable;
+    private Recommendation pendingRecommendation;
+    private AlertDialog recommendationDialog;
+    private final Handler recommendationHandler = new Handler(Looper.getMainLooper());
+    private final Runnable checkRecommendation = this::checkPendingRecommendation;
+    private boolean historyVisible;
+    private boolean checkingRecommendation;
+    private boolean sendingDecision;
+    private long focusPostId;
+    private long notificationRecommendationId;
+    private String registeredPushToken;
     private SwitchCompat serverSwitch;
+    private AlertDialog serverLoginDialog;
     private AlertDialog postDialog;
     private EditText titleInput, textInput, usernameInput, passwordInput;
     private ImageView imagePreview;
@@ -65,6 +94,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean postsLoaded;
     private boolean newestFirst = true;
 
+    private final ActivityResultLauncher<String> pushPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) connectPushNotifications();
+            });
 
     private final ActivityResultLauncher<String> imagePicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -81,6 +114,10 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         textView = findViewById(R.id.textView);
         loadButton = findViewById(R.id.btn_load);
+        openRecommendation = findViewById(R.id.open_recommendation);
+        openRecommendation.setOnClickListener(view -> {
+            if (pendingRecommendation != null) showRecommendationChoice(pendingRecommendation);
+        });
         searchInput = findViewById(R.id.search_input);
         searchResult = findViewById(R.id.search_result);
         searchClear = findViewById(R.id.search_clear);
@@ -129,23 +166,256 @@ public class MainActivity extends AppCompatActivity {
         });
         applySearch();
         serverSwitch = findViewById(R.id.server_switch);
+        boolean useCloud = !CLOUD_URL.isEmpty() && getPreferences(MODE_PRIVATE).getBoolean("use_cloud", true);
+        serverSwitch.setChecked(useCloud);
+        serverSwitch.setEnabled(!CLOUD_URL.isEmpty());
+        selectServer(useCloud);
         serverSwitch.setOnCheckedChangeListener((button, cloud) -> {
-            if (taskDownload != null && taskDownload.getStatus() == AsyncTask.Status.RUNNING) {
-                taskDownload.cancel(true);
-                loadButton.setEnabled(true);
-            }
-            site_url = cloud ? CLOUD_URL : LOCAL_URL;
-            serverSwitch.setText(cloud ? "클라우드 서버" : "로컬 서버 (USB 연결)");
+            getPreferences(MODE_PRIVATE).edit().putBoolean("use_cloud", cloud).apply();
+            selectServer(cloud);
             allPosts.clear();
             postsLoaded = false;
             searchInput.setText("");
             applySearch();
-            textView.setText("동기화 버튼을 눌러 주세요.");
+            startDownload(null, null);
         });
-        if (CLOUD_URL.isEmpty()) {
-            serverSwitch.setChecked(false);
-            serverSwitch.setEnabled(false);
+        if (!readRecommendationNotification(getIntent())) startDownload(null, null);
+    }
+
+    private void selectServer(boolean cloud) {
+        site_url = cloud ? CLOUD_URL : LOCAL_URL;
+        recommendationToken = null;
+        recommendationsAvailable = false;
+        registeredPushToken = null;
+        focusPostId = 0;
+        setPendingRecommendation(null);
+        serverSwitch.setText(cloud ? "클라우드 서버" : "로컬 서버 (USB 연결)");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!readRecommendationNotification(intent)) startDownload(null, null);
+    }
+
+    private boolean readRecommendationNotification(Intent intent) {
+        String id = intent.getStringExtra(RecommendationNotifications.EXTRA_ID);
+        String scope = intent.getStringExtra(RecommendationNotifications.EXTRA_SCOPE);
+        if (id == null || scope == null) return false;
+        boolean cloud = !CLOUD_URL.isEmpty() && CLOUD_URL.equals(scope);
+        if (!cloud && !"local".equals(scope)) return false;
+        try {
+            long parsed = Long.parseLong(id);
+            if (parsed <= 0) return false;
+            notificationRecommendationId = parsed;
+        } catch (NumberFormatException error) {
+            return false;
         }
+        if (serverSwitch.isChecked() == cloud) return false;
+        serverSwitch.setChecked(cloud);
+        return true;
+    }
+
+    private void openNotificationRecommendation(Recommendation pending) {
+        if (notificationRecommendationId == 0) return;
+        long id = notificationRecommendationId;
+        notificationRecommendationId = 0;
+        getIntent().removeExtra(RecommendationNotifications.EXTRA_ID);
+        getIntent().removeExtra(RecommendationNotifications.EXTRA_SCOPE);
+        if (pending != null && pending.id == id) {
+            showRecommendationChoice(pending);
+        } else {
+            Toast.makeText(this, "이미 처리됐거나 없는 추천이에요.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void connectPushNotifications() {
+        if (recommendationToken == null || !recommendationsAvailable || FirebaseApp.getApps(this).isEmpty()) return;
+        RecommendationNotifications.createChannel(this);
+        if (!RecommendationNotifications.permissionGranted(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && !getPreferences(MODE_PRIVATE).getBoolean("asked_push_permission", false)) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("asked_push_permission", true).apply();
+                pushPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+            }
+            return;
+        }
+        String server = site_url;
+        String session = recommendationToken;
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(this, pushToken -> {
+            if (pushToken.equals(registeredPushToken) || !server.equals(site_url)
+                    || !session.equals(recommendationToken)) return;
+            AsyncTask.execute(() -> {
+                try {
+                    new RecommendationApi(server, session).registerPushDevice(pushToken);
+                    runOnUiThread(() -> {
+                        if (server.equals(site_url) && session.equals(recommendationToken)) {
+                            registeredPushToken = pushToken;
+                        }
+                    });
+                } catch (IOException | JSONException ignored) {
+                    // The next sync retries registration.
+                }
+            });
+        });
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        historyVisible = true;
+        recommendationHandler.post(checkRecommendation);
+    }
+
+    @Override
+    protected void onStop() {
+        historyVisible = false;
+        recommendationHandler.removeCallbacks(checkRecommendation);
+        super.onStop();
+    }
+
+    private void setPendingRecommendation(Recommendation recommendation) {
+        pendingRecommendation = recommendation;
+        openRecommendation.setVisibility(recommendation == null ? View.GONE : View.VISIBLE);
+    }
+
+    private void checkPendingRecommendation() {
+        if (!historyVisible) return;
+        recommendationHandler.postDelayed(checkRecommendation, RECOMMENDATION_CHECK_MS);
+        if (!recommendationsAvailable || recommendationToken == null || taskDownload != null
+                || checkingRecommendation || sendingDecision) return;
+        String server = site_url;
+        String token = recommendationToken;
+        checkingRecommendation = true;
+        new AsyncTask<Void, Void, Recommendation>() {
+            private boolean succeeded;
+            private boolean unauthorized;
+
+            @Override
+            protected Recommendation doInBackground(Void... unused) {
+                try {
+                    Recommendation recommendation = new RecommendationApi(server, token).pending();
+                    succeeded = true;
+                    return recommendation;
+                } catch (RecommendationApi.HttpError error) {
+                    unauthorized = error.status == HttpURLConnection.HTTP_UNAUTHORIZED;
+                } catch (IOException | JSONException ignored) {
+                    // Keep the last confirmed result during a temporary connection failure.
+                }
+                return null;
+            }
+
+            @Override
+            protected void onPostExecute(Recommendation recommendation) {
+                checkingRecommendation = false;
+                if (!historyVisible || sendingDecision || taskDownload != null
+                        || !server.equals(site_url) || !token.equals(recommendationToken)) return;
+                if (succeeded) setPendingRecommendation(recommendation);
+                if (unauthorized) startDownload(null, null);
+            }
+        }.execute();
+    }
+
+    private void showRecommendationChoice(Recommendation recommendation) {
+        if (recommendationDialog != null && recommendationDialog.isShowing()) return;
+        String message = "지금 듣는 음악  " + recommendation.currentPlaylist
+                + "\n추천 음악  " + recommendation.suggestedPlaylist;
+        if (!recommendation.reason.isEmpty()) message += "\n\n" + recommendation.reason;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("음악을 바꿀까요?")
+                .setMessage(message)
+                .setNeutralButton("나중에", null)
+                .setPositiveButton("이 곡으로 변경", null)
+                .setNegativeButton("현재 곡 유지", (ignored, which) -> showKeepFeedback(recommendation))
+                .show();
+        recommendationDialog = dialog;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
+                view -> sendDecision(dialog, recommendation, true, ""));
+    }
+
+    private void showKeepFeedback(Recommendation recommendation) {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int inset = (int) (24 * getResources().getDisplayMetrics().density);
+        fields.setPadding(inset, 0, inset, 0);
+        EditText feedback = new EditText(this);
+        feedback.setHint("현재 곡을 유지하는 이유 (선택)");
+        feedback.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        feedback.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
+        feedback.setMinLines(2);
+        fields.addView(feedback);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("현재 곡을 유지할게요")
+                .setView(fields)
+                .setNeutralButton("취소", null)
+                .setNegativeButton("의견 없이 유지", null)
+                .setPositiveButton("의견 보내고 유지", null)
+                .show();
+        recommendationDialog = dialog;
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(
+                view -> sendDecision(dialog, recommendation, false, ""));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
+                view -> sendDecision(dialog, recommendation, false, feedback.getText().toString().trim()));
+    }
+
+    private void sendDecision(AlertDialog dialog, Recommendation recommendation, boolean approve, String feedback) {
+        if (sendingDecision) return;
+        String server = site_url;
+        String token = recommendationToken;
+        if (token == null) {
+            dialog.dismiss();
+            startDownload(null, null);
+            return;
+        }
+        sendingDecision = true;
+        setDecisionEnabled(dialog, false);
+        new AsyncTask<Void, Void, Recommendation>() {
+            private int responseStatus;
+
+            @Override
+            protected Recommendation doInBackground(Void... unused) {
+                try {
+                    return new RecommendationApi(server, token).decide(recommendation.id, approve, feedback);
+                } catch (RecommendationApi.HttpError error) {
+                    responseStatus = error.status;
+                } catch (IOException | JSONException ignored) {
+                    // The same decision can be retried safely after a lost response.
+                }
+                return null;
+            }
+
+            @Override
+            protected void onPostExecute(Recommendation saved) {
+                sendingDecision = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (saved != null || responseStatus == HttpURLConnection.HTTP_CONFLICT
+                        || responseStatus == HttpURLConnection.HTTP_NOT_FOUND) {
+                    dialog.dismiss();
+                    setPendingRecommendation(null);
+                    focusPostId = saved != null ? saved.postId : recommendation.postId;
+                    searchInput.setText("");
+                    hideSearchKeyboard();
+                    startDownload(null, null);
+                    if (saved == null) {
+                        Toast.makeText(MainActivity.this, "이미 처리됐거나 없는 추천이에요.", Toast.LENGTH_SHORT).show();
+                    }
+                } else if (responseStatus == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                    dialog.dismiss();
+                    startDownload(null, null);
+                } else {
+                    setDecisionEnabled(dialog, true);
+                    Toast.makeText(MainActivity.this, "응답을 확인하지 못했어요. 다시 눌러 주세요.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        }.execute();
+    }
+
+    private void setDecisionEnabled(AlertDialog dialog, boolean enabled) {
+        dialog.setCancelable(enabled);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(enabled);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(enabled);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(enabled);
     }
 
     private void hideSearchKeyboard() {
@@ -171,12 +441,56 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void onClickDownload(View v) {
+        startDownload(null, null);
+    }
+
+    private void showServerLogin(boolean loginFailed) {
+        if (serverLoginDialog != null && serverLoginDialog.isShowing()) return;
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int inset = (int) (24 * getResources().getDisplayMetrics().density);
+        fields.setPadding(inset, 0, inset, 0);
+        EditText username = new EditText(this);
+        username.setHint("서버 계정");
+        username.setSingleLine(true);
+        fields.addView(username);
+        EditText password = new EditText(this);
+        password.setHint("비밀번호");
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        fields.addView(password);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Home DJ 연결")
+                .setMessage(loginFailed ? "로그인에 실패했어요. 서버 계정과 비밀번호를 확인해 주세요."
+                        : "서버에 처음 연결할 때 한 번만 로그인하세요.")
+                .setView(fields)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("로그인", null)
+                .show();
+        serverLoginDialog = dialog;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String user = username.getText().toString().trim();
+            String secret = password.getText().toString();
+            if (user.isEmpty()) {
+                username.setError("서버 계정을 입력해 주세요.");
+                return;
+            }
+            if (secret.isEmpty()) {
+                password.setError("비밀번호를 입력해 주세요.");
+                return;
+            }
+            password.getText().clear();
+            dialog.dismiss();
+            startDownload(user, secret);
+        });
+    }
+
+    private void startDownload(String username, String password) {
         if (taskDownload != null && taskDownload.getStatus() == AsyncTask.Status.RUNNING) {
             taskDownload.cancel(true);
         }
-        taskDownload = new CloadImage();
-        taskDownload.execute(site_url + "/api_root/Post/");
-        Toast.makeText(getApplicationContext(), "Download", Toast.LENGTH_LONG).show();
+        taskDownload = new CloadImage(site_url, username, password);
+        taskDownload.execute();
     }
 
     public void onClickUpload(View v) {
@@ -184,10 +498,13 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         View form = getLayoutInflater().inflate(R.layout.dialog_post, null);
+        String sessionToken = recommendationToken;
         titleInput = form.findViewById(R.id.post_title);
         textInput = form.findViewById(R.id.post_text);
         usernameInput = form.findViewById(R.id.account_name);
         passwordInput = form.findViewById(R.id.account_password);
+        usernameInput.setVisibility(sessionToken == null ? View.VISIBLE : View.GONE);
+        passwordInput.setVisibility(sessionToken == null ? View.VISIBLE : View.GONE);
         imagePreview = form.findViewById(R.id.chosen_image);
         statusText = form.findViewById(R.id.upload_status);
         sendButton = form.findViewById(R.id.send_post);
@@ -203,15 +520,18 @@ public class MainActivity extends AppCompatActivity {
             String text = textInput.getText().toString().trim();
             String user = usernameInput.getText().toString().trim();
             String password = passwordInput.getText().toString();
-            if (title.isEmpty() || text.isEmpty() || imageUri == null
-                    || user.isEmpty() || password.isEmpty()) {
-                statusText.setText("제목, 내용, 사진과 서버 계정을 모두 입력해 주세요.");
+            if (title.isEmpty() || text.isEmpty() || imageUri == null) {
+                statusText.setText("제목, 내용, 사진을 모두 입력해 주세요.");
+                return;
+            }
+            if (sessionToken == null && (user.isEmpty() || password.isEmpty())) {
+                statusText.setText("서버 계정과 비밀번호를 입력해 주세요.");
                 return;
             }
             if (taskUpload != null && taskUpload.getStatus() == AsyncTask.Status.RUNNING) {
                 return;
             }
-            taskUpload = new PutPost(title, text, imageUri, user, password);
+            taskUpload = new PutPost(site_url, sessionToken, title, text, imageUri, user, password);
             taskUpload.execute(site_url + "/api_root/Post/");
         });
         postDialog.show();
@@ -219,9 +539,26 @@ public class MainActivity extends AppCompatActivity {
         Toast.makeText(getApplicationContext(), "Upload", Toast.LENGTH_LONG).show();
     }
 
-    private class CloadImage extends AsyncTask<String, Integer, List<PostItem>> {
+    private class CloadImage extends AsyncTask<Void, Integer, List<PostItem>> {
+        private final String server;
+        private final ServerSession session;
+        private final String username;
+        private final String password;
+        private String token;
         private String errorMessage;
+        private String recommendationError;
+        private boolean loginRequired;
+        private boolean loginFailed;
+        private boolean legacyServer;
+        private Recommendation pending;
         private int unavailableImages;
+
+        CloadImage(String server, String username, String password) {
+            this.server = server;
+            this.session = new ServerSession(MainActivity.this, server, LOCAL_URL.equals(server));
+            this.username = username;
+            this.password = password;
+        }
 
         @Override
         protected void onPreExecute() {
@@ -230,30 +567,52 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
-        protected List<PostItem> doInBackground(String... urls) {
+        protected List<PostItem> doInBackground(Void... unused) {
             List<PostItem> posts = new ArrayList<>();
+            if (username == null) {
+                token = session.read();
+            } else {
+                try {
+                    token = logIn(server, username, password);
+                } catch (Exception error) {
+                    loginFailed = true;
+                }
+                if (token != null && !isCancelled()) {
+                    try {
+                        session.save(token);
+                    } catch (IOException error) {
+                        recommendationError = "이 기기에 연결을 저장하지 못했어요.";
+                    }
+                }
+            }
+            Map<Long, Recommendation> recommendations = new HashMap<>();
+            if (!loginFailed && !isCancelled()) {
+                try {
+                    recommendations = loadRecommendations();
+                } catch (Exception error) {
+                    recommendationError = "추천 상태를 불러오지 못했어요. 다시 동기화해 주세요.";
+                }
+            }
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(urls[0]).openConnection();
+                URL postsUrl = new URL(server + "/api_root/Post/");
+                conn = (HttpURLConnection) postsUrl.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(5000);
                 conn.setReadTimeout(5000);
                 int responseCode = conn.getResponseCode();
                 if (responseCode != HttpURLConnection.HTTP_OK) throw new IOException("서버 응답: " + responseCode);
-                StringBuilder result = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) result.append(line);
-                }
-                JSONArray aryJson = new JSONArray(result.toString());
+                JSONArray aryJson = new JSONArray(readResponse(conn));
                 for (int i = 0; i < aryJson.length() && !isCancelled(); i++) {
                     JSONObject json = aryJson.getJSONObject(i);
                     String date = json.isNull("published_date") ? json.optString("created_date", "") : json.optString("published_date", "");
-                    PostItem post = new PostItem(json.optString("title", ""), json.optString("text", ""), date, json.optString("image", ""));
+                    PostItem post = new PostItem(json.optLong("id"), json.optString("title", ""),
+                            json.optString("text", ""), date, json.optString("image", ""));
+                    post.recommendation = recommendations.get(post.id);
                     if (!post.imageUrl.isEmpty()) {
                         try {
-                            File photo = PostImages.download(new File(getCacheDir(), "post_images"), new URL(new URL(urls[0]), post.imageUrl).toString());
+                            File photo = PostImages.download(new File(getCacheDir(), "post_images"),
+                                    new URL(postsUrl, post.imageUrl).toString());
                             post.imagePath = photo.getAbsolutePath();
                             post.thumbnail = PostImages.decode(post.imagePath, 800);
                         } catch (Exception error) {
@@ -270,31 +629,89 @@ public class MainActivity extends AppCompatActivity {
             return posts;
         }
 
+        private Map<Long, Recommendation> loadRecommendations() throws IOException, JSONException {
+            Map<Long, Recommendation> result = new HashMap<>();
+            RecommendationApi api = new RecommendationApi(server, token);
+            for (int page = 1; !isCancelled(); page++) {
+                try {
+                    JSONObject response = api.page(page);
+                    JSONArray records = response.getJSONArray("results");
+                    for (int i = 0; i < records.length(); i++) {
+                        Recommendation recommendation = new Recommendation(records.getJSONObject(i));
+                        result.put(recommendation.postId, recommendation);
+                        if (recommendation.status == RecommendationStatus.PENDING) pending = recommendation;
+                    }
+                    if (response.isNull("next")) break;
+                } catch (RecommendationApi.HttpError error) {
+                    if (page == 1 && error.status == HttpURLConnection.HTTP_NOT_FOUND) {
+                        legacyServer = true;
+                        break;
+                    }
+                    if (error.status == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                        if (token != null) session.clear();
+                        token = null;
+                        loginRequired = true;
+                        pending = null;
+                        return new HashMap<>();
+                    }
+                    throw error;
+                }
+            }
+            return result;
+        }
+
         @Override
         protected void onPostExecute(List<PostItem> posts) {
-            if (taskDownload != this || isFinishing() || isDestroyed()) return;
+            if (taskDownload != this || !server.equals(site_url) || isFinishing() || isDestroyed()) return;
+            taskDownload = null;
             loadButton.setEnabled(true);
+            if (!Objects.equals(recommendationToken, token)) registeredPushToken = null;
+            recommendationToken = token;
+            recommendationsAvailable = token != null && !legacyServer;
+            if (recommendationError == null || pending != null) setPendingRecommendation(pending);
             if (errorMessage != null) {
                 textView.setText(errorMessage);
                 return;
             }
             String status = posts.isEmpty() ? "불러올 게시물이 없습니다." : "이미지 로드 성공! 게시물을 눌러 자세히 보세요.";
             if (unavailableImages > 0) status += "\n사진 " + unavailableImages + "개를 불러오지 못했습니다.";
+            if (recommendationError != null) status += "\n" + recommendationError;
             textView.setText(status);
             allPosts.clear();
             allPosts.addAll(posts);
             postsLoaded = true;
             applySearch();
+            if (focusPostId != 0) {
+                List<PostItem> ordered = PostOrder.sort(allPosts, newestFirst);
+                for (int i = 0; i < ordered.size(); i++) {
+                    if (ordered.get(i).id == focusPostId) {
+                        postList.scrollToPosition(i);
+                        break;
+                    }
+                }
+                focusPostId = 0;
+            }
+            if (loginRequired || loginFailed) {
+                showServerLogin(loginFailed);
+            } else if (recommendationsAvailable) {
+                if (recommendationError == null) openNotificationRecommendation(pending);
+                connectPushNotifications();
+            }
         }
     }
 
     private class PutPost extends AsyncTask<String, Void, Void> {
+        private final String server, sessionToken;
         private final String title, text, user, password;
         private final Uri photo;
         private String result;
+        private String savedToken;
         private boolean uploaded;
 
-        PutPost(String title, String text, Uri photo, String user, String password) {
+        PutPost(String server, String sessionToken, String title, String text, Uri photo,
+                String user, String password) {
+            this.server = server;
+            this.sessionToken = sessionToken;
             this.title = title;
             this.text = text;
             this.photo = photo;
@@ -315,7 +732,7 @@ public class MainActivity extends AppCompatActivity {
         protected Void doInBackground(String... urls) {
             HttpURLConnection conn = null;
             try {
-                String token = logIn(user, password);
+                String token = sessionToken != null ? sessionToken : logIn(server, user, password);
                 String boundary = "PhotoViewer" + UUID.randomUUID();
                 URL urlAPI = new URL(urls[0]);
                 conn = (HttpURLConnection) urlAPI.openConnection();
@@ -323,6 +740,7 @@ public class MainActivity extends AppCompatActivity {
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(5000);
                 conn.setReadTimeout(10000);
+                conn.setInstanceFollowRedirects(false);
                 conn.setRequestProperty("Authorization", "Token " + token);
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                 try (OutputStream output = conn.getOutputStream()) {
@@ -335,6 +753,14 @@ public class MainActivity extends AppCompatActivity {
                 uploaded = responseCode == HttpURLConnection.HTTP_CREATED;
                 result = uploaded ? "게시 완료! 닫기를 누르고 동기화해 주세요."
                         : "게시 실패: 서버 응답 " + responseCode;
+                if (uploaded && sessionToken == null && !isCancelled()) {
+                    try {
+                        new ServerSession(MainActivity.this, server, LOCAL_URL.equals(server)).save(token);
+                        savedToken = token;
+                    } catch (IOException error) {
+                        result += "\n이 기기에 연결을 저장하지 못했어요.";
+                    }
+                }
             } catch (Exception error) {
                 result = "게시 실패: " + error.getMessage();
             } finally {
@@ -349,10 +775,11 @@ public class MainActivity extends AppCompatActivity {
         protected void onPostExecute(Void unused) {
             statusText.setText(result);
             sendButton.setEnabled(true);
-            serverSwitch.setEnabled(true);
+            serverSwitch.setEnabled(!CLOUD_URL.isEmpty());
             postDialog.setCancelable(true);
             postDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
             if (uploaded) {
+                if (savedToken != null) recommendationToken = savedToken;
                 passwordInput.getText().clear();
                 textView.setText("게시 완료! 동기화 버튼을 눌러 주세요.");
             }
@@ -360,13 +787,14 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private String logIn(String username, String password) throws Exception {
+    private static String logIn(String server, String username, String password) throws Exception {
         HttpURLConnection connection = (HttpURLConnection)
-                new URL(site_url + "/api-token-auth/").openConnection();
+                new URL(server + "/api-token-auth/").openConnection();
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(5000);
+        connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
 
         String form = "username=" + URLEncoder.encode(username, "UTF-8")
@@ -378,18 +806,20 @@ public class MainActivity extends AppCompatActivity {
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IOException("로그인 정보를 확인해 주세요.");
             }
-            StringBuilder response = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
-                }
-            }
-            return new JSONObject(response.toString()).getString("token");
+            return new JSONObject(readResponse(connection)).getString("token");
         } finally {
             connection.disconnect();
         }
+    }
+
+    static String readResponse(HttpURLConnection connection) throws IOException {
+        StringBuilder response = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) response.append(line);
+        }
+        return response.toString();
     }
 
     private void writeText(OutputStream output, String boundary, String name, String value)
@@ -437,6 +867,12 @@ public class MainActivity extends AppCompatActivity {
         }
         if (postDialog != null) {
             postDialog.dismiss();
+        }
+        if (serverLoginDialog != null) {
+            serverLoginDialog.dismiss();
+        }
+        if (recommendationDialog != null) {
+            recommendationDialog.dismiss();
         }
         super.onDestroy();
     }

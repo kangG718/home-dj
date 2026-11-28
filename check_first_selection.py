@@ -221,6 +221,8 @@ def watch_scene(catalog, current_playlist, weights, interval, *, publisher=None,
                     recommendation, created = publisher.publish(photo, objects, context, current_playlist, item, reason)
                     status = "서버 게시 완료" if created else "기존 제안 응답 대기"
                     print(f"{status} | 사진 {recommendation['post']}번 | 추천 {recommendation['id']}번", flush=True)
+                    if created:
+                        publisher.notify(recommendation["id"])
         except (OSError, RuntimeError, ValueError, KeyError) as error:
             print(f"유지 | {current_playlist['name']} | 점검을 완료하지 못했습니다. {error}", flush=True)
         else:

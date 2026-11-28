@@ -6,6 +6,9 @@ venv/
 .env
 .env.*
 .django-secret-key
+/Client_System/app/google-services.json
+/firebase-admin-key.json
+/service-account.json
 *.sqlite3
 *.sqlite3-*
 .coverage*

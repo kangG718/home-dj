@@ -6,14 +6,21 @@ import java.util.Date;
 import java.util.Locale;
 
 public class PostItem {
+    final long id;
     final String title;
     final String text;
     final String date;
     final String imageUrl;
     String imagePath;
     Bitmap thumbnail;
+    Recommendation recommendation;
 
     PostItem(String title, String text, String date, String imageUrl) {
+        this(0, title, text, date, imageUrl);
+    }
+
+    PostItem(long id, String title, String text, String date, String imageUrl) {
+        this.id = id;
         this.title = title;
         this.text = text;
         this.date = date;

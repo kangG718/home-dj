@@ -31,6 +31,13 @@ public class PostDetailActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.detail_title)).setText(title == null || title.isEmpty() ? "제목 없음" : title);
         ((TextView) findViewById(R.id.detail_text)).setText(text == null || text.isEmpty() ? "본문이 없습니다." : text);
         ((TextView) findViewById(R.id.detail_date)).setText(PostItem.formatDate(getIntent().getStringExtra("date")));
+        RecommendationStatus.show(findViewById(R.id.detail_recommendation_status),
+                RecommendationStatus.fromCode(getIntent().getStringExtra("recommendation_status")));
+        String feedback = getIntent().getStringExtra("recommendation_feedback");
+        if (feedback != null && !feedback.isEmpty()) {
+            findViewById(R.id.detail_feedback_section).setVisibility(View.VISIBLE);
+            ((TextView) findViewById(R.id.detail_feedback)).setText(feedback);
+        }
         ImageView image = findViewById(R.id.detail_image);
         TextView imageStatus = findViewById(R.id.detail_image_status);
         String path = getIntent().getStringExtra("image_path");

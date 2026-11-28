@@ -17,6 +17,7 @@
                 android:textSize="28sp" android:textStyle="bold" android:textIsSelectable="true" />
             <TextView android:id="@+id/detail_date" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:textSize="14sp" />
+            <TextView android:id="@+id/detail_recommendation_status" style="@style/RecommendationStatusBadge" />
             <ImageView android:id="@+id/detail_image" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="24dp" android:adjustViewBounds="true" android:scaleType="fitCenter"
                 android:contentDescription="게시된 사진" />
@@ -26,6 +27,15 @@
                 android:text="본문" android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="24dp" />
             <TextView android:id="@+id/detail_text" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:textSize="18sp" android:lineSpacingExtra="4dp" android:textIsSelectable="true" />
+            <LinearLayout android:id="@+id/detail_feedback_section" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="24dp" android:orientation="vertical"
+                android:visibility="gone">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="남긴 의견" android:textStyle="bold" android:textSize="16sp" />
+                <TextView android:id="@+id/detail_feedback" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="18sp"
+                    android:textIsSelectable="true" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

@@ -60,3 +60,7 @@ class PlaylistRecommendationDecisionSerializer(serializers.Serializer):
         if attrs['decision'] == 'approve' and attrs['feedback']:
             raise serializers.ValidationError({'feedback': '현재 곡을 유지할 때 의견을 남길 수 있습니다.'})
         return attrs
+
+
+class RecommendationPushDeviceSerializer(serializers.Serializer):
+    token = serializers.RegexField(regex=r'\A[A-Za-z0-9:_-]+\Z', max_length=4096)

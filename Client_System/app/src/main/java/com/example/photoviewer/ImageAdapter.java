@@ -29,6 +29,8 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         PostItem post = posts.get(position);
         holder.title.setText(post.title.isEmpty() ? "제목 없음" : post.title);
         holder.date.setText(PostItem.formatDate(post.date));
+        Recommendation recommendation = post.recommendation;
+        RecommendationStatus.show(holder.recommendationStatus, recommendation == null ? null : recommendation.status);
         holder.imageView.setImageBitmap(post.thumbnail);
         holder.imageView.setVisibility(post.thumbnail == null ? View.GONE : View.VISIBLE);
         holder.share.setOnClickListener(view -> view.getContext().startActivity(
@@ -39,6 +41,12 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
             intent.putExtra("text", post.text);
             intent.putExtra("date", post.date);
             intent.putExtra("image_path", post.imagePath);
+            if (recommendation != null && recommendation.status != null) {
+                intent.putExtra("recommendation_status", recommendation.status.code);
+                if (recommendation.status == RecommendationStatus.REJECTED) {
+                    intent.putExtra("recommendation_feedback", recommendation.feedback);
+                }
+            }
             view.getContext().startActivity(intent);
         });
     }
@@ -52,6 +60,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
         final ImageView imageView;
         final TextView title;
         final TextView date;
+        final TextView recommendationStatus;
         final Button share;
 
         ImageViewHolder(@NonNull View view) {
@@ -59,6 +68,7 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
             imageView = view.findViewById(R.id.imageViewItem);
             title = view.findViewById(R.id.item_title);
             date = view.findViewById(R.id.item_date);
+            recommendationStatus = view.findViewById(R.id.item_recommendation_status);
             share = view.findViewById(R.id.item_share);
         }
     }

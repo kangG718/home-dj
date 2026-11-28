@@ -2,6 +2,7 @@
 
 import os
 import time
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 import requests
@@ -64,6 +65,49 @@ class RecommendationPublisher:
     def pending(self):
         pending = self.request("GET", "/api_root/recommendations/", params={"status": "pending"})["results"]
         return pending[0] if pending else None
+
+    def notify(self, recommendation_id):
+        if not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
+            return
+        path = "/api_root/push-device/"
+        try:
+            token = self.request("GET", path)["token"]
+            if not token:
+                print("추천 알림 | 등록된 휴대폰이 없습니다.", flush=True)
+                return
+            import firebase_admin
+            from firebase_admin import messaging
+
+            try:
+                app = firebase_admin.get_app()
+            except ValueError:
+                app = firebase_admin.initialize_app()
+            parsed = urlsplit(self.host)
+            scope = "local" if parsed.hostname in ("localhost", "127.0.0.1", "::1") else self.host
+            message = messaging.Message(
+                token=token,
+                notification=messaging.Notification(
+                    title="새 추천이 도착했어요", body="Home DJ에서 음악을 바꿀지 선택해 주세요.",
+                ),
+                data={"recommendation_id": str(recommendation_id), "recommendation_scope": scope},
+                android=messaging.AndroidConfig(
+                    priority="high", ttl=timedelta(hours=1),
+                    notification=messaging.AndroidNotification(
+                        channel_id="home_dj_recommendations",
+                        tag=f"home-dj-{scope}-{recommendation_id}",
+                    ),
+                ),
+            )
+            try:
+                messaging.send(message, app=app)
+            except messaging.UnregisteredError:
+                self.request("DELETE", path, json={"token": token})
+                print("추천 알림 | 휴대폰에서 Home DJ를 다시 열어 연결해 주세요.", flush=True)
+            else:
+                print(f"추천 알림 전송 | 추천 {recommendation_id}번", flush=True)
+        except Exception:
+            # An unavailable push service doesn't change Django's pending recommendation.
+            print("추천 알림을 보내지 못했습니다. 앱에서 대기 중인 추천을 확인해 주세요.", flush=True)
 
     def wait_for_decision(self, recommendation_id):
         if type(recommendation_id) is not int or recommendation_id <= 0:

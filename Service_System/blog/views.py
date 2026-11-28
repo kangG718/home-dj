@@ -1,13 +1,16 @@
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
-from .models import PlaylistRecommendation, Post
+from .models import PlaylistRecommendation, Post, RecommendationPushDevice
 from .forms import PostForm
 from rest_framework import mixins, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .serializers import PlaylistRecommendationDecisionSerializer, PlaylistRecommendationSerializer, PostSerializer
+from .serializers import (
+    PlaylistRecommendationDecisionSerializer, PlaylistRecommendationSerializer, PostSerializer,
+    RecommendationPushDeviceSerializer,
+)
 
 def post_list(request):
     posts = Post.objects.filter(
@@ -107,3 +110,25 @@ class PlaylistRecommendationViewSet(mixins.ListModelMixin, mixins.RetrieveModelM
         if recommendation.status != new_status or recommendation.feedback != data['feedback']:
             return Response({'detail': '이미 다른 응답을 처리한 추천입니다.'}, status=status.HTTP_409_CONFLICT)
         return Response(PlaylistRecommendationSerializer(recommendation, context=self.get_serializer_context()).data)
+
+
+@api_view(['GET', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def recommendation_push_device(request):
+    devices = RecommendationPushDevice.objects
+    if request.method == 'GET':
+        token = devices.filter(author=request.user).values_list('token', flat=True).first()
+        return Response({'token': token})
+
+    serializer = RecommendationPushDeviceSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    token = serializer.validated_data['token']
+    if request.method == 'DELETE':
+        devices.filter(author=request.user, token=token).delete()
+        return Response({'registered': False})
+
+    with transaction.atomic():
+        # A device token belongs to only one Home DJ account at a time.
+        devices.filter(token=token).exclude(author=request.user).delete()
+        devices.update_or_create(author=request.user, defaults={'token': token})
+    return Response({'registered': True})

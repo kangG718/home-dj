@@ -10,7 +10,17 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:checked="true"
+        android:saveEnabled="false"
         android:text="클라우드 서버" />
+
+    <Button
+        android:id="@+id/open_recommendation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:accessibilityLiveRegion="polite"
+        android:text="새 추천이 도착했어요"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"

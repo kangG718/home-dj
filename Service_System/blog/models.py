@@ -46,3 +46,8 @@ class PlaylistRecommendation(models.Model):
                 name='one_pending_recommendation_per_author',
             )
         ]
+
+
+class RecommendationPushDevice(models.Model):
+    author = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    token = models.CharField(max_length=4096, unique=True)
