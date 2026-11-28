@@ -148,10 +148,11 @@ def select_scene_playlist(context, catalog, objects, current_playlist, publisher
         if not records:
             return item, reason
 
+        names_by_id = {entry["id"]: name for name, entry in catalog.items()}
         history = [{
             "record_id": str(record["id"]),
             "scene": record["scene"],
-            "previous_music": record["current_playlist_name"],
+            "previous_music": names_by_id.get(record.get("current_playlist_id"), record["current_playlist_name"]),
             "feedback": record["feedback"],
         } for record in records]
         inputs = {
@@ -267,18 +268,19 @@ def watch_scene(catalog, current_playlist, weights, interval, *, publisher=None,
         try:
             with tempfile.TemporaryDirectory(prefix="home-dj-check-") as directory:
                 photo = Path(directory) / "scene.jpg"
+                annotated_photo = photo.with_name("scene-annotated.jpg") if publisher is not None else None
                 print("Home DJ 2613 | 주기 점검 촬영 중…", flush=True)
                 capture_photo(photo)
                 captured_at = datetime.now(SEOUL)
                 context = current_context() if fixed_context is None else fixed_context
-                objects = detect_photo_objects(photo, weights)
+                objects = detect_photo_objects(photo, weights, annotated_path=annotated_photo)
                 label = f"실제 촬영 {captured_at:%m-%d %H:%M:%S} | 시연 기준 | " if fixed_context else ""
                 print(f"Home DJ 2613 | {label}{context} | 사진 객체: {', '.join(objects) or '없음'}", flush=True)
                 item, reason = select_scene_playlist(context, catalog, objects, current_playlist, publisher)
                 changed = item["id"] != current_playlist["id"]
                 if changed and publisher is not None:
                     recommendation, created = publisher.publish(
-                        photo, objects, context, current_playlist, item, reason, captured_at=captured_at,
+                        annotated_photo, objects, context, current_playlist, item, reason, captured_at=captured_at,
                     )
                     status = "서버 게시 완료" if created else "기존 제안 응답 대기"
                     print(f"{status} | 사진 {recommendation['post']}번 | 추천 {recommendation['id']}번", flush=True)

@@ -4,6 +4,7 @@
     {
       "id": 2,
       "name": "집중 피아노",
+      "youtube_title": "Evening Pages — Relaxing Piano Music for Reading, Study & Focus",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오전/비",
         "봄/오후/화창", "봄/오후/흐림", "봄/오후/비",
@@ -25,6 +26,7 @@
     {
       "id": 3,
       "name": "집중 로파이",
+      "youtube_title": "1 A.M Study Session 📚 [lofi hip hop]",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오전/비",
         "봄/오후/화창", "봄/오후/흐림", "봄/오후/비",
@@ -46,6 +48,7 @@
     {
       "id": 4,
       "name": "브런치 어쿠스틱",
+      "youtube_title": "Acoustic Breakfast 🥣 - An Indie/Pop/Folk Playlist to start your day",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오전/비",
         "봄/오후/화창", "봄/오후/흐림", "봄/오후/비",
@@ -67,6 +70,7 @@
     {
       "id": 5,
       "name": "휴식 기타",
+      "youtube_title": "3 HOURS OF CALM ACOUSTIC GUITAR - Beautiful Music for Relaxation & Stress 🎶",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오전/비",
         "봄/오후/화창", "봄/오후/흐림", "봄/오후/비",
@@ -87,6 +91,7 @@
     {
       "id": 6,
       "name": "아침 인디 팝",
+      "youtube_title": "Wake Up Happy ☀️⏰ - An Indie/Pop/Folk “Good Morning” Playlist | Vol. I",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오전/비",
         "여름/오전/화창", "여름/오전/흐림", "여름/오전/비",
@@ -99,6 +104,7 @@
     {
       "id": 7,
       "name": "비 오는 날 보사노바",
+      "youtube_title": "Cafe Music BGM channel - Rainy Café 🌳 [Relaxing Jazz & Bossa Nova]",
       "categories": [
         "봄/오전/비", "봄/오후/비", "봄/저녁/비",
         "여름/오전/비", "여름/오후/비", "여름/저녁/비",
@@ -111,6 +117,7 @@
     {
       "id": 8,
       "name": "집안일 펑크·디스코",
+      "youtube_title": "American Jazz Funk & Disco in 1970s with Tommy Soul",
       "categories": [
         "봄/오전/화창", "봄/오전/흐림", "봄/오후/화창",
         "봄/오후/흐림", "봄/오후/비", "여름/오전/화창",
@@ -127,6 +134,7 @@
     {
       "id": 9,
       "name": "여름 저녁 재즈",
+      "youtube_title": "Sunset Jazz - Relaxing Waterside Cafe Music with Smooth Jazz & Bossa Nova for Summer Evening",
       "categories": [
         "여름/저녁/화창", "여름/저녁/흐림"
       ],
@@ -136,6 +144,7 @@
     {
       "id": 10,
       "name": "겨울 저녁 재즈",
+      "youtube_title": "🌙 Cozy Winter Night Jazz & Snowy Street Cafe Music for Relaxing Evening",
       "categories": [
         "겨울/저녁/화창", "겨울/저녁/흐림", "겨울/저녁/비"
       ],
@@ -145,6 +154,7 @@
     {
       "id": 11,
       "name": "오후 카페 재즈",
+      "youtube_title": "Afternoon Jazz at a Cozy Café – 1 Hour of Relaxing Jazz Music",
       "categories": [
         "봄/오후/화창", "봄/오후/흐림", "봄/오후/비",
         "여름/오후/화창", "여름/오후/흐림", "여름/오후/비",
@@ -157,6 +167,7 @@
     {
       "id": 12,
       "name": "하루 끝 피아노와 바이올린",
+      "youtube_title": "Evening Reflections (Piano & Violin Mix) — 1 Hour | Bittersweet & Hopeful | No Vocals",
       "categories": [
         "봄/저녁/화창", "봄/저녁/흐림", "봄/저녁/비",
         "여름/저녁/화창", "여름/저녁/흐림", "여름/저녁/비",
@@ -169,6 +180,7 @@
     {
       "id": 13,
       "name": "사월 아침의 보사노바",
+      "youtube_title": "Happy April Morning Jazz - Spring Cafe Bossa Nova and Jazz Music for Great Day",
       "categories": [
         "봄/오전/화창"
       ],
@@ -178,6 +190,7 @@
     {
       "id": 14,
       "name": "느릿한 봄 아침 비트",
+      "youtube_title": "lofi beats for a spring morning ~ 1 hour mix",
       "categories": [
         "봄/오전/흐림"
       ],
@@ -187,6 +200,7 @@
     {
       "id": 15,
       "name": "봄비 내리는 아침 피아노",
+      "youtube_title": "心をひたす雨音 – A Touch of Warmth on a Rainy Morning | Peaceful Piano for Focus & Calm",
       "categories": [
         "봄/오전/비"
       ],
@@ -196,6 +210,7 @@
     {
       "id": 16,
       "name": "봄 소풍 보사노바",
+      "youtube_title": "Afternoon Jazz - Good Mood Jazz and Bossa Nova Music to Relax",
       "categories": [
         "봄/오후/화창"
       ],
@@ -205,6 +220,7 @@
     {
       "id": 17,
       "name": "구름 아래 작업실 로파이",
+      "youtube_title": "Afternoon Lo-Fi / 作業用 勉強用 BGM 1時間 / 聞き流しlofi / SCENE",
       "categories": [
         "봄/오후/흐림", "여름/오후/흐림", "가을/오후/흐림",
         "겨울/오후/흐림"
@@ -215,6 +231,7 @@
     {
       "id": 18,
       "name": "봄 빗소리 재즈 비트",
+      "youtube_title": "🎧 Rainy Lo-Fi Jazz – 1 Hour of Relaxing Background Music for Study & Work",
       "categories": [
         "봄/오후/비"
       ],
@@ -224,6 +241,7 @@
     {
       "id": 19,
       "name": "봄 강변 노을 재즈",
+      "youtube_title": "Spring London Riverside Café Jazz at Sunset ☕ Smooth Bossa Nova & Gentle Jazz Music for Relax, Study",
       "categories": [
         "봄/저녁/화창"
       ],
@@ -233,6 +251,7 @@
     {
       "id": 20,
       "name": "구름 낀 저녁의 클래식",
+      "youtube_title": "Classical Evening | Relaxing Classical Music",
       "categories": [
         "봄/저녁/흐림", "여름/저녁/흐림", "가을/저녁/흐림",
         "겨울/저녁/흐림"
@@ -243,6 +262,7 @@
     {
       "id": 21,
       "name": "봄비 티 라운지 재즈",
+      "youtube_title": "Tokyo Rainy Tea Lounge Jazz - 1 Hour Smooth Jazz Piano for Work, Study & Deep Focus",
       "categories": [
         "봄/저녁/비"
       ],
@@ -252,6 +272,7 @@
     {
       "id": 22,
       "name": "여름 아침 보사노바",
+      "youtube_title": "Relaxing Cafe Music - Bossa Nova & Smooth Jazz For Work, Study, Breakfast",
       "categories": [
         "여름/오전/화창"
       ],
@@ -261,6 +282,7 @@
     {
       "id": 23,
       "name": "구름 낀 아침 재즈홉",
+      "youtube_title": "but first, coffee. ☕ jazzy lofi mix",
       "categories": [
         "봄/오전/흐림", "여름/오전/흐림", "가을/오전/흐림",
         "겨울/오전/흐림"
@@ -271,6 +293,7 @@
     {
       "id": 24,
       "name": "여름 아침 빗소리 기타",
+      "youtube_title": "Mellow Acoustic Guitar + Rain Sounds (1 Hour) 🌱 peace/relaxation/focus",
       "categories": [
         "여름/오전/비"
       ],
@@ -280,6 +303,7 @@
     {
       "id": 25,
       "name": "나른한 여름 오후 칠합",
+      "youtube_title": "A quiet afternoon in Chillville ☕️ lofi / chillhop beats",
       "categories": [
         "여름/오후/화창", "여름/오후/흐림"
       ],
@@ -289,6 +313,7 @@
     {
       "id": 26,
       "name": "장맛비 카페 재즈",
+      "youtube_title": "Rainy Jazz Coffee Shop ☕ 1 Hour Smooth Jazz Music | Rain Sounds | Study Music | Work Aid 🎧",
       "categories": [
         "여름/오후/비"
       ],
@@ -298,6 +323,7 @@
     {
       "id": 27,
       "name": "여름 해질녘 라운지",
+      "youtube_title": "Last Sunset of Summer 2025 🌅 | 1-Hour Chill Deep House & Sunset Lounge Mix",
       "categories": [
         "여름/저녁/흐림"
       ],
@@ -307,6 +333,7 @@
     {
       "id": 28,
       "name": "여름 빗밤 시티팝",
+      "youtube_title": "City Pop Rainy Night Mood - City Rain Drizzle (1 Hour Mix)",
       "categories": [
         "여름/저녁/비"
       ],
@@ -316,6 +343,7 @@
     {
       "id": 29,
       "name": "가을비 저녁 빈티지 재즈",
+      "youtube_title": "September Fall Rainy Evening at Cozy Café Ambience 🍂🌧️ 1940_s Retro Jazz for Good Mood",
       "categories": [
         "가을/저녁/비"
       ],
@@ -325,6 +353,7 @@
     {
       "id": 30,
       "name": "겨울 햇살 모닝 보사노바",
+      "youtube_title": "Morning Jazz: Winter Positive Jazz & Bossa Nova Music for Fresh Start",
       "categories": [
         "겨울/오전/화창"
       ],
@@ -334,6 +363,7 @@
     {
       "id": 31,
       "name": "잿빛 아침의 소프트 재즈",
+      "youtube_title": "Playlist | 따뜻한 아침 햇살과 어울리는 편안한 모닝 재즈 ☀️🤍 | 첫 곡부터 기분 좋아지는 편안한 모닝 감성 재즈 | 가사없음 | Relaxing Jazz Music",
       "categories": [
         "가을/오전/흐림", "겨울/오전/흐림"
       ],
@@ -343,6 +373,7 @@
     {
       "id": 32,
       "name": "겨울비 모닝 재즈홉",
+      "youtube_title": "Sounds of a Rainy Cafe | 1 Hour Lofi Jazzhop Mix for Work, Study & Relax",
       "categories": [
         "겨울/오전/비"
       ],
@@ -352,6 +383,7 @@
     {
       "id": 33,
       "name": "겨울 햇살 인디 포크",
+      "youtube_title": "Snowy Days ❄️ - A Cold Indie/Folk/Acoustic Winter Playlist",
       "categories": [
         "겨울/오후/화창"
       ],
@@ -361,6 +393,7 @@
     {
       "id": 34,
       "name": "흐린 겨울 낮의 칠합",
+      "youtube_title": "❄️ Chillhop Essentials · Winter 2022 [chill lofi hiphop / cozy beats]",
       "categories": [
         "겨울/오후/흐림"
       ],
@@ -370,6 +403,7 @@
     {
       "id": 35,
       "name": "겨울 빗창가 클래식",
+      "youtube_title": "Rainy Day | Calm Classical Music",
       "categories": [
         "겨울/오후/비"
       ],
@@ -379,6 +413,7 @@
     {
       "id": 36,
       "name": "겨울 저녁의 피아노와 첼로",
+      "youtube_title": "Under the Winter Night — 1 Hour Deep Emotional Piano & Cello Music for Calm Winter Night",
       "categories": [
         "겨울/저녁/흐림"
       ],
@@ -388,6 +423,7 @@
     {
       "id": 37,
       "name": "겨울비 내리는 밤의 클래식 피아노",
+      "youtube_title": "Relaxing Classical Piano | Rainy Night Ambience",
       "categories": [
         "겨울/저녁/비"
       ],

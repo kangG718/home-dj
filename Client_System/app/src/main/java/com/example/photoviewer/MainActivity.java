@@ -68,6 +68,7 @@ public class MainActivity extends AppCompatActivity {
     private Button openRecommendation;
     private String recommendationToken;
     private boolean recommendationsAvailable;
+    private boolean serverNeedsLogin;
     private Recommendation pendingRecommendation;
     private AlertDialog recommendationDialog;
     private final Handler recommendationHandler = new Handler(Looper.getMainLooper());
@@ -116,7 +117,11 @@ public class MainActivity extends AppCompatActivity {
         loadButton = findViewById(R.id.btn_load);
         openRecommendation = findViewById(R.id.open_recommendation);
         openRecommendation.setOnClickListener(view -> {
-            if (pendingRecommendation != null) showRecommendationChoice(pendingRecommendation);
+            if (serverNeedsLogin) {
+                showServerLogin();
+            } else if (pendingRecommendation != null) {
+                showRecommendationChoice(pendingRecommendation);
+            }
         });
         searchInput = findViewById(R.id.search_input);
         searchResult = findViewById(R.id.search_result);
@@ -186,6 +191,7 @@ public class MainActivity extends AppCompatActivity {
         site_url = cloud ? CLOUD_URL : LOCAL_URL;
         recommendationToken = null;
         recommendationsAvailable = false;
+        serverNeedsLogin = false;
         registeredPushToken = null;
         focusPostId = 0;
         setPendingRecommendation(null);
@@ -277,7 +283,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void setPendingRecommendation(Recommendation recommendation) {
         pendingRecommendation = recommendation;
-        openRecommendation.setVisibility(recommendation == null ? View.GONE : View.VISIBLE);
+        updateRecommendationButton();
+    }
+
+    private void updateRecommendationButton() {
+        openRecommendation.setText(serverNeedsLogin ? "Home DJ 연결" : "새 추천이 도착했어요");
+        openRecommendation.setVisibility(serverNeedsLogin || pendingRecommendation != null ? View.VISIBLE : View.GONE);
     }
 
     private void checkPendingRecommendation() {
@@ -319,12 +330,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void showRecommendationChoice(Recommendation recommendation) {
         if (recommendationDialog != null && recommendationDialog.isShowing()) return;
-        String message = "지금 듣는 음악  " + recommendation.currentPlaylist
-                + "\n추천 음악  " + recommendation.suggestedPlaylist;
-        if (!recommendation.reason.isEmpty()) message += "\n\n" + recommendation.reason;
+        View content = getLayoutInflater().inflate(R.layout.dialog_recommendation, null);
+        ((TextView) content.findViewById(R.id.current_music_title)).setText(recommendation.currentPlaylist);
+        ((TextView) content.findViewById(R.id.suggested_music_title)).setText(recommendation.suggestedPlaylist);
+        TextView reason = content.findViewById(R.id.recommendation_reason);
+        reason.setText(recommendation.reason);
+        reason.setVisibility(recommendation.reason.isEmpty() ? View.GONE : View.VISIBLE);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("음악을 바꿀까요?")
-                .setMessage(message)
+                .setView(content)
                 .setNeutralButton("나중에", null)
                 .setPositiveButton("이 곡으로 변경", null)
                 .setNegativeButton("현재 곡 유지", (ignored, which) -> showKeepFeedback(recommendation))
@@ -444,7 +458,7 @@ public class MainActivity extends AppCompatActivity {
         startDownload(null, null);
     }
 
-    private void showServerLogin(boolean loginFailed) {
+    private void showServerLogin() {
         if (serverLoginDialog != null && serverLoginDialog.isShowing()) return;
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
@@ -461,8 +475,7 @@ public class MainActivity extends AppCompatActivity {
         fields.addView(password);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Home DJ 연결")
-                .setMessage(loginFailed ? "로그인에 실패했어요. 서버 계정과 비밀번호를 확인해 주세요."
-                        : "서버에 처음 연결할 때 한 번만 로그인하세요.")
+                .setMessage("이 서버에 로그인하면 다음부터 이 기기에서 자동으로 연결돼요.")
                 .setView(fields)
                 .setNegativeButton("취소", null)
                 .setPositiveButton("로그인", null)
@@ -563,6 +576,7 @@ public class MainActivity extends AppCompatActivity {
         @Override
         protected void onPreExecute() {
             loadButton.setEnabled(false);
+            openRecommendation.setEnabled(false);
             textView.setText("동기화 중...");
         }
 
@@ -665,16 +679,20 @@ public class MainActivity extends AppCompatActivity {
             if (taskDownload != this || !server.equals(site_url) || isFinishing() || isDestroyed()) return;
             taskDownload = null;
             loadButton.setEnabled(true);
+            openRecommendation.setEnabled(true);
             if (!Objects.equals(recommendationToken, token)) registeredPushToken = null;
             recommendationToken = token;
             recommendationsAvailable = token != null && !legacyServer;
+            serverNeedsLogin = loginRequired || loginFailed;
             if (recommendationError == null || pending != null) setPendingRecommendation(pending);
+            else updateRecommendationButton();
             if (errorMessage != null) {
                 textView.setText(errorMessage);
                 return;
             }
             String status = posts.isEmpty() ? "불러올 게시물이 없습니다." : "이미지 로드 성공! 게시물을 눌러 자세히 보세요.";
             if (unavailableImages > 0) status += "\n사진 " + unavailableImages + "개를 불러오지 못했습니다.";
+            if (loginFailed) status += "\n연결에 실패했어요. ‘Home DJ 연결’에서 다시 시도해 주세요.";
             if (recommendationError != null) status += "\n" + recommendationError;
             textView.setText(status);
             allPosts.clear();
@@ -691,9 +709,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 focusPostId = 0;
             }
-            if (loginRequired || loginFailed) {
-                showServerLogin(loginFailed);
-            } else if (recommendationsAvailable) {
+            if (recommendationsAvailable) {
                 if (recommendationError == null) openNotificationRecommendation(pending);
                 connectPushNotifications();
             }

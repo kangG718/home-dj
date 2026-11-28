@@ -85,7 +85,11 @@ class RecommendationPlayer:
             self._sequence += 1
             self._result = None
             self._answered.clear()
-            self._command = {"sequence": self._sequence, "video_id": video_id, "name": item["name"]}
+            self._command = {
+                "sequence": self._sequence,
+                "video_id": video_id,
+                "name": item.get("youtube_title") or item["name"],
+            }
         if not self._opened:
             if not self._open_page():
                 raise RuntimeError("Home DJ 재생 화면을 열 수 없습니다.")

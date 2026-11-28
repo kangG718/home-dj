@@ -9,25 +9,37 @@
     main { width: min(92vw, 900px); margin: 40px auto; }
     h1 { font-size: 1.5rem; margin-bottom: 8px; }
     #status { color: #b8d5cf; min-height: 2em; }
+    #track { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #track:empty { display: none; }
     iframe { width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; background: #080c0b; }
   </style>
 </head>
 <body>
   <main>
     <h1>안녕하세요, 2613님. Home DJ입니다.</h1>
-    <p id="status" role="status">재생 화면을 준비하고 있어요.</p>
+    <p id="status" role="status">
+      <span id="track"></span>
+      <span id="message">재생 화면을 준비하고 있어요.</span>
+    </p>
     <iframe id="youtube" title="Home DJ 유튜브 플레이어"
       allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen
       referrerpolicy="strict-origin-when-cross-origin"></iframe>
   </main>
   <script>
-    const message = document.getElementById("status");
+    const track = document.getElementById("track");
+    const message = document.getElementById("message");
     let player, ready = false, connected = true, busy = false;
     let sequence = 0, pending, lastPlayed, result;
     let missed = 0;
     let apiReady;
     const ytReady = new Promise(resolve => { apiReady = resolve; });
     window.onYouTubeIframeAPIReady = apiReady;
+
+    function showTrack(name, status) {
+      track.textContent = name;
+      track.title = name;
+      message.textContent = status;
+    }
 
     function load(command) {
       sequence = command.sequence;
@@ -38,7 +50,7 @@
         restored: false,
       };
       player.loadVideoById(command.video_id);
-      message.textContent = command.name + " · 재생 확인 중";
+      showTrack(command.name, "재생 확인 중");
     }
 
     function finish(status, error = "") {
@@ -51,11 +63,11 @@
       const playingId = new URL(player.getVideoUrl(), location.href).searchParams.get("v");
       if (playingId !== pending.target) return;
       if (pending.restored) {
-        message.textContent = pending.previous.name + " · 이전 곡 재생 중";
+        showTrack(pending.previous.name, "이전 곡 재생 중");
         finish("restored", pending.error);
       } else {
         lastPlayed = pending.command;
-        message.textContent = lastPlayed.name + " · 재생 중";
+        showTrack(lastPlayed.name, "재생 중");
         finish("playing");
       }
     }

@@ -50,8 +50,8 @@ def _load_model(weights):
     )
 
 
-def detect_photo_objects(path, weights) -> tuple[str, ...]:
-    """Return distinct COCO class names, highest-confidence detections first."""
+def detect_photo_objects(path, weights, *, annotated_path=None) -> tuple[str, ...]:
+    """Return distinct COCO class names and optionally write a separate annotated image."""
     photo = Path(path).expanduser()
     checkpoint = Path(weights).expanduser().resolve()
     if not photo.is_file():
@@ -71,4 +71,8 @@ def detect_photo_objects(path, weights) -> tuple[str, ...]:
     model = _load_model(checkpoint)
     result = model(rgb)
     class_ids = result.xyxy[0][:, 5].int().tolist()
+    if annotated_path is not None:
+        # YOLO may hold a read-only array for a PIL input. Draw on a writable copy.
+        result.ims[0] = result.ims[0].copy()
+        Image.fromarray(result.render()[0]).save(annotated_path)
     return tuple(dict.fromkeys(result.names[i] for i in class_ids))

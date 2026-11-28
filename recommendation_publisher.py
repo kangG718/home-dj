@@ -139,19 +139,18 @@ class RecommendationPublisher:
             return pending, False
 
         captured_at = captured_at if captured_at is not None else context.moment
-        title = f"Home DJ 2613 | {captured_at:%Y-%m-%d %H:%M:%S}"
         with photo.open("rb") as image:
             post = self.request(
                 "POST", "/api_root/Post/",
-                data={"title": title, "text": f"검출 객체: {', '.join(objects) or '없음'}"},
+                data={"title": "Home DJ 2613", "text": f"검출 객체: {', '.join(objects) or '없음'}"},
                 files={"image": ("home-dj.jpg", image, "image/jpeg")},
             )
         data = {
             "post": post["id"],
             "current_playlist_id": current["id"],
-            "current_playlist_name": current["name"],
+            "current_playlist_name": current.get("youtube_title") or current["name"],
             "suggested_playlist_id": suggested["id"],
-            "suggested_playlist_name": suggested["name"],
+            "suggested_playlist_name": suggested.get("youtube_title") or suggested["name"],
             "reason": reason,
             "scene": {
                 "captured_at": captured_at.isoformat(),
