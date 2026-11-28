@@ -18,6 +18,8 @@ local.properties
 *.docx
 ~$*
 /Service_System/media/
+/Service_System/staticfiles/
+/Edge_System/*.pt
 /Edge_System/upload_records/
 /Edge_System/runs/
 /Edge_System/detected/

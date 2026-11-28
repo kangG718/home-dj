@@ -17,6 +17,7 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.*;
 import static org.junit.Assert.assertTrue;
+import static org.hamcrest.Matchers.not;
 
 @RunWith(AndroidJUnit4.class)
 public class PostDetailTest {
@@ -63,6 +64,38 @@ public class PostDetailTest {
             onView(withId(R.id.detail_title)).check(matches(withText("상세보기 검증")));
             onView(withId(R.id.detail_text)).perform(scrollTo()).check(matches(withText("게시물 본문 확인")));
 
+        }
+    }
+
+    @Test
+    public void approvedRecommendationShowsItsActualPlaybackFailure() {
+        Intent intent = detailIntent(null)
+                .putExtra("recommendation_status", "approved")
+                .putExtra("recommendation_playlist", "Evening Reflections")
+                .putExtra("recommendation_reason", "저녁에 어울리는 연주")
+                .putExtra("recommendation_playback_result", "failed")
+                .putExtra("recommendation_playback_error", "영상 재생 시간 초과")
+                .putExtra("recommendation_playlist_url", "https://www.youtube.com/watch?v=YN1alAFsyW8");
+        try (ActivityScenario<PostDetailActivity> scenario = ActivityScenario.launch(intent)) {
+            onView(withId(R.id.detail_recommendation_status)).check(matches(withText("승인")));
+            onView(withId(R.id.detail_recommendation_playlist)).perform(scrollTo()).check(matches(withText("Evening Reflections")));
+            onView(withId(R.id.detail_recommendation_reason)).perform(scrollTo()).check(matches(withText("저녁에 어울리는 연주")));
+            onView(withId(R.id.detail_playback_result)).perform(scrollTo()).check(matches(withText("재생 실패 · 영상 재생 시간 초과")));
+            onView(withId(R.id.detail_playlist_link)).perform(scrollTo()).check(matches(isDisplayed()));
+        }
+    }
+
+    @Test
+    public void expiredRecommendationHidesUnreportedPlaybackAndUnsupportedLink() {
+        Intent intent = detailIntent(null)
+                .putExtra("recommendation_status", "closed")
+                .putExtra("recommendation_closed_reason", "expired")
+                .putExtra("recommendation_playlist", "Evening Reflections")
+                .putExtra("recommendation_playlist_url", "https://www.youtube.com/redirect?q=https://example.org");
+        try (ActivityScenario<PostDetailActivity> scenario = ActivityScenario.launch(intent)) {
+            onView(withId(R.id.detail_recommendation_status)).check(matches(withText("종료(만료)")));
+            onView(withId(R.id.detail_playback_result)).check(matches(not(isDisplayed())));
+            onView(withId(R.id.detail_playlist_link)).check(matches(not(isDisplayed())));
         }
     }
 }

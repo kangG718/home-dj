@@ -28,12 +28,15 @@
   <script>
     const track = document.getElementById("track");
     const message = document.getElementById("message");
+    // Leave time for recovery and acknowledgement before Python's 60-second deadline.
+    const startTimeout = 40_000;
+    const restoreTimeout = 10_000;
     let player, ready = false, connected = true, busy = false;
-    let sequence = 0, pending, lastPlayed, result;
+    let sequence = 0, pending, lastPlayed, result, deadline;
+    let controlId = 0, lastTelemetry, lastTelemetryTime = 0;
     let missed = 0;
-    let apiReady;
-    const ytReady = new Promise(resolve => { apiReady = resolve; });
-    window.onYouTubeIframeAPIReady = apiReady;
+    let apiReady = false;
+    window.onYouTubeIframeAPIReady = () => { apiReady = true; };
 
     function showTrack(name, status) {
       track.textContent = name;
@@ -41,65 +44,139 @@
       message.textContent = status;
     }
 
-    function load(command) {
+    function videoId() {
+      return new URL(player.getVideoUrl(), location.href).searchParams.get("v");
+    }
+
+    function scheduleDeadline(delay, error) {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => fail(error), delay);
+    }
+
+    function begin(command) {
+      const previousTime = lastPlayed && ready && videoId() === lastPlayed.video_id
+        ? player.getCurrentTime() : (pending?.previousTime ?? 0);
       sequence = command.sequence;
       pending = {
         command, target: command.video_id,
-        previous: lastPlayed,
-        previousTime: lastPlayed ? player.getCurrentTime() : 0,
-        restored: false,
+        previous: lastPlayed, previousTime,
+        restoring: false, cancelled: false,
       };
-      player.loadVideoById(command.video_id);
       showTrack(command.name, "재생 확인 중");
+      scheduleDeadline(startTimeout, "새 곡의 재생을 제때 확인하지 못했어요.");
+      if (ready) player.loadVideoById(command.video_id);
     }
 
     function finish(status, error = "") {
-      result = { sequence, video_id: pending.command.video_id, status, error };
-      pending = null;
+      clearTimeout(deadline);
+      if (pending.cancelled) {
+        pending = null;
+      } else {
+        result = { sequence, video_id: pending.command.video_id, status, error };
+      }
     }
 
     function checkPlaying() {
-      if (!pending || !ready || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
-      const playingId = new URL(player.getVideoUrl(), location.href).searchParams.get("v");
-      if (playingId !== pending.target) return;
-      if (pending.restored) {
+      if (!pending || result || !ready || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+      if (videoId() !== pending.target) return;
+      if (pending.restoring) {
         showTrack(pending.previous.name, "이전 곡 재생 중");
         finish("restored", pending.error);
       } else {
-        lastPlayed = pending.command;
-        showTrack(lastPlayed.name, "재생 중");
+        showTrack(pending.command.name, "재생 중");
         finish("playing");
       }
     }
 
-    function onError(event) {
-      if (!pending) return;
-      const error = "YouTube 재생 오류 " + event.data;
-      if (pending.previous && !pending.restored) {
-        pending.restored = true;
+    function fail(error) {
+      if (!pending || result) return;
+      if (ready && pending.previous && !pending.restoring) {
+        pending.restoring = true;
         pending.error = error;
         pending.target = pending.previous.video_id;
-        message.textContent = "이전 곡을 다시 여는 중이에요.";
+        showTrack(pending.previous.name, "이전 곡을 다시 여는 중이에요.");
+        scheduleDeadline(restoreTimeout, error + " 이전 곡도 재생을 확인하지 못했어요.");
         player.loadVideoById(pending.target, pending.previousTime);
         return;
       }
+      if (ready) player.stopVideo();
       message.textContent = error;
       finish("failed", error);
     }
 
-    function setupPlayer(command) {
+    function cancel() {
+      if (!pending || pending.cancelled) return;
+      pending.cancelled = true;
+      if (!pending.restoring) fail("재생 결과 확인 시간이 지났어요.");
+    }
+
+    function applyControl(control) {
+      if (!control || control.id <= controlId || !ready || pending || !lastPlayed ||
+          control.sequence !== lastPlayed.sequence || control.video_id !== videoId()) return;
+      if (control.paused) player.pauseVideo();
+      else player.playVideo();
+      controlId = control.id;
+    }
+
+    async function reportTelemetry(control) {
+      if (!ready || pending || !lastPlayed || videoId() !== lastPlayed.video_id) return;
+      const youtubeState = player.getPlayerState();
+      const ended = youtubeState === YT.PlayerState.ENDED;
+      let state = "stopped";
+      if (youtubeState === YT.PlayerState.PLAYING) state = "playing";
+      else if (youtubeState === YT.PlayerState.PAUSED) state = "paused";
+      else if (youtubeState === YT.PlayerState.BUFFERING) state = "starting";
+      const duration = player.getDuration();
+      const position = player.getCurrentTime();
+      let secondsRemaining = ended ? 0 : null;
+      if (!ended && Number.isFinite(duration) && duration > 0 && Number.isFinite(position)) {
+        secondsRemaining = Math.max(0, duration - position);
+      }
+      const sample = {
+        generation: sequence,
+        sequence: lastPlayed.sequence,
+        video_id: lastPlayed.video_id,
+        state, ended, seconds_remaining: secondsRemaining,
+        control_id: control?.id === controlId ? controlId : null,
+      };
+      const signature = [sample.generation, sample.sequence, state, ended, sample.control_id].join(":");
+      if (signature === lastTelemetry && Date.now() - lastTelemetryTime < 1000) return;
+      const response = await fetch("telemetry", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sample), signal: AbortSignal.timeout(2000),
+      });
+      if (response.ok) {
+        lastTelemetry = signature;
+        lastTelemetryTime = Date.now();
+        if (ended) message.textContent = "재생이 끝났어요.";
+        else if (state === "paused") message.textContent = "일시정지 중";
+        else if (state === "playing" && ["일시정지 중", "재생이 끝났어요."].includes(message.textContent)) {
+          message.textContent = "재생 중";
+        }
+      }
+    }
+
+    function setupPlayer() {
       const iframe = document.getElementById("youtube");
-      const url = new URL("https://www.youtube.com/embed/" + command.video_id);
+      const url = new URL("https://www.youtube.com/embed/" + pending.target);
       url.searchParams.set("enablejsapi", "1");
       url.searchParams.set("origin", location.origin);
       url.searchParams.set("playsinline", "1");
       iframe.src = url.href;
       player = new YT.Player(iframe, {
         events: {
-          onReady() { ready = true; load(command); },
+          onReady() {
+            ready = true;
+            if (pending && !result) player.loadVideoById(pending.target);
+          },
           onStateChange: checkPlaying,
-          onError,
-          onAutoplayBlocked() { message.textContent = "영상의 재생 버튼을 눌러 음악을 시작해 주세요."; },
+          onError(event) {
+            // YouTube can deliver the rejected video's error after requesting the previous one.
+            if (pending && !pending.restoring) fail("YouTube 재생 오류 " + event.data);
+          },
+          onAutoplayBlocked() {
+            if (pending && !result) message.textContent = "영상의 재생 버튼을 눌러 음악을 시작해 주세요.";
+          },
         },
       });
     }
@@ -111,26 +188,36 @@
         if (result) {
           const response = await fetch("result", {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(result),
+            body: JSON.stringify(result), signal: AbortSignal.timeout(2000),
           });
-          if (!response.ok) throw new Error("Playback result not accepted");
-          result = null;
+          if (response.status === 409) {
+            const lateSuccess = result.status === "playing";
+            result = null;
+            if (lateSuccess) cancel();
+            else pending = null;
+          } else {
+            if (!response.ok) throw new Error("Playback result not accepted");
+            if (result.status === "playing") lastPlayed = pending.command;
+            if (result.status === "failed") lastPlayed = null;
+            pending = null;
+            result = null;
+          }
         }
-        const response = await fetch("command");
+        const response = await fetch("command", { signal: AbortSignal.timeout(2000) });
         if (!response.ok) throw new Error("Playback command unavailable");
-        const command = await response.json();
+        const { play: command, control } = await response.json();
         missed = 0;
-        if (!command) return;
-        if (!player) {
-          await ytReady;
-          setupPlayer(command);
-        } else if (ready && command.sequence > sequence) {
-          load(command);
-        }
+        if (!command) cancel();
+        else if (command.sequence > sequence) begin(command);
+        if (!player && apiReady && pending && !result) setupPlayer();
         checkPlaying();
+        applyControl(control);
+        await reportTelemetry(control);
       } catch {
         if (++missed >= 3) {
           connected = false;
+          clearTimeout(deadline);
+          pending = null;
           if (ready) player.stopVideo();
           message.textContent = "Home DJ 연결이 종료됐어요.";
         }

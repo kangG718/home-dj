@@ -43,6 +43,12 @@ public class ImageAdapter extends RecyclerView.Adapter<ImageAdapter.ImageViewHol
             intent.putExtra("image_path", post.imagePath);
             if (recommendation != null && recommendation.status != null) {
                 intent.putExtra("recommendation_status", recommendation.status.code);
+                intent.putExtra("recommendation_playlist", recommendation.suggestedPlaylist);
+                intent.putExtra("recommendation_playlist_url", recommendation.suggestedPlaylistUrl);
+                intent.putExtra("recommendation_reason", recommendation.reason);
+                intent.putExtra("recommendation_playback_result", recommendation.playbackResult);
+                intent.putExtra("recommendation_playback_error", recommendation.playbackError);
+                intent.putExtra("recommendation_closed_reason", recommendation.closedReason);
                 if (recommendation.status == RecommendationStatus.REJECTED) {
                     intent.putExtra("recommendation_feedback", recommendation.feedback);
                 }

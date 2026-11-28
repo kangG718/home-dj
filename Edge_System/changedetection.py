@@ -4,6 +4,11 @@ import pathlib
 import requests
 from datetime import datetime
 
+if __package__:
+    from .class_presence import newly_present_classes
+else:
+    from class_presence import newly_present_classes
+
 
 class ChangeDetection:
     result_prev = []
@@ -35,20 +40,14 @@ class ChangeDetection:
         self.token = res.json()['token']  # 토큰 저장
 
     def add(self, names, detected_current, save_dir, image):
-        self.title = ''
-        self.text = ''
-        change_flag = 0  # 변화 감지 플래그
-        i = 0
-        while i < len(self.result_prev):
-            if self.result_prev[i] == 0 and detected_current[i] == 1:
-                change_flag = 1
-                self.title = names[i]
-                self.text += names[i] + ', '
-            i += 1
-
+        previous = (i for i, flag in enumerate(self.result_prev) if flag != 0)
+        current = (i for i, flag in enumerate(detected_current) if flag == 1)
+        newly_detected = newly_present_classes(previous, current)
+        self.title = names[newly_detected[-1]] if newly_detected else ''
+        self.text = ''.join(f'{names[i]}, ' for i in newly_detected)
         self.result_prev = detected_current[:]  # 객체 검출 상태 저장
 
-        if change_flag == 1:
+        if newly_detected:
             self.send(save_dir, image)
 
     def send(self, save_dir, image, image_size=(320, 240)):

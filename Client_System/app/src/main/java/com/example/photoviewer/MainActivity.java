@@ -1,6 +1,7 @@
 package com.example.photoviewer;
 
 import android.Manifest;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.content.Intent;
 import android.os.AsyncTask;
@@ -76,6 +77,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean historyVisible;
     private boolean checkingRecommendation;
     private boolean sendingDecision;
+    private PlaybackSession playbackSession;
+    private boolean checkingPlaybackSession;
+    private boolean sendingPlaybackCommand;
+    private long playbackRequestVersion;
     private long focusPostId;
     private long notificationRecommendationId;
     private String registeredPushToken;
@@ -123,6 +128,10 @@ public class MainActivity extends AppCompatActivity {
                 showRecommendationChoice(pendingRecommendation);
             }
         });
+        findViewById(R.id.playback_pause).setOnClickListener(view -> {
+            if (playbackSession != null) controlPlayback(playbackSession.isPaused() ? "resume" : "pause");
+        });
+        findViewById(R.id.playback_check_now).setOnClickListener(view -> controlPlayback("check_now"));
         searchInput = findViewById(R.id.search_input);
         searchResult = findViewById(R.id.search_result);
         searchClear = findViewById(R.id.search_clear);
@@ -188,6 +197,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void selectServer(boolean cloud) {
+        if (recommendationDialog != null) recommendationDialog.dismiss();
         site_url = cloud ? CLOUD_URL : LOCAL_URL;
         recommendationToken = null;
         recommendationsAvailable = false;
@@ -195,6 +205,9 @@ public class MainActivity extends AppCompatActivity {
         registeredPushToken = null;
         focusPostId = 0;
         setPendingRecommendation(null);
+        playbackRequestVersion++;
+        playbackSession = null;
+        renderPlaybackSession();
         serverSwitch.setText(cloud ? "클라우드 서버" : "로컬 서버 (USB 연결)");
     }
 
@@ -294,10 +307,11 @@ public class MainActivity extends AppCompatActivity {
     private void checkPendingRecommendation() {
         if (!historyVisible) return;
         recommendationHandler.postDelayed(checkRecommendation, RECOMMENDATION_CHECK_MS);
-        if (!recommendationsAvailable || recommendationToken == null || taskDownload != null
-                || checkingRecommendation || sendingDecision) return;
+        if (!recommendationsAvailable || recommendationToken == null || taskDownload != null) return;
         String server = site_url;
         String token = recommendationToken;
+        checkPlaybackSession(server, token);
+        if (checkingRecommendation || sendingDecision) return;
         checkingRecommendation = true;
         new AsyncTask<Void, Void, Recommendation>() {
             private boolean succeeded;
@@ -328,6 +342,93 @@ public class MainActivity extends AppCompatActivity {
         }.execute();
     }
 
+    private void checkPlaybackSession(String server, String token) {
+        if (checkingPlaybackSession || sendingPlaybackCommand) return;
+        checkingPlaybackSession = true;
+        long version = playbackRequestVersion;
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
+            PlaybackSession fetched = null;
+            boolean supported = true;
+            try {
+                fetched = new RecommendationApi(server, token).playbackSession();
+            } catch (RecommendationApi.HttpError error) {
+                supported = error.status != HttpURLConnection.HTTP_NOT_FOUND;
+            } catch (IOException | JSONException ignored) {
+                // Keep the last reported playback state during a temporary connection failure.
+            }
+            PlaybackSession result = fetched;
+            boolean supportedByServer = supported;
+            runOnUiThread(() -> {
+                checkingPlaybackSession = false;
+                if (!historyVisible || !sameServerSession(server, token) || version != playbackRequestVersion) return;
+                if (result != null || !supportedByServer) {
+                    playbackSession = result;
+                    renderPlaybackSession();
+                }
+            });
+        });
+    }
+
+    private boolean sameServerSession(String server, String token) {
+        return !isFinishing() && !isDestroyed() && server.equals(site_url) && token.equals(recommendationToken);
+    }
+
+    private void controlPlayback(String command) {
+        PlaybackSession session = playbackSession;
+        String token = recommendationToken;
+        if (session == null || token == null || !session.canControl() || session.commandPending
+                || sendingPlaybackCommand || ("check_now".equals(command) && session.awaitingResponse)) return;
+        String server = site_url;
+        playbackRequestVersion++;
+        sendingPlaybackCommand = true;
+        renderPlaybackSession();
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
+            PlaybackSession updated = null;
+            try {
+                updated = new RecommendationApi(server, token).controlPlayback(session, command);
+            } catch (IOException | JSONException ignored) {
+                // An unsuccessful request can be retried after the next sync.
+            }
+            PlaybackSession result = updated;
+            runOnUiThread(() -> {
+                sendingPlaybackCommand = false;
+                if (!sameServerSession(server, token)) {
+                    if (!isFinishing() && !isDestroyed()) renderPlaybackSession();
+                    return;
+                }
+                if (result != null) playbackSession = result;
+                else if (historyVisible) Toast.makeText(this, R.string.playback_command_failed, Toast.LENGTH_SHORT).show();
+                renderPlaybackSession();
+            });
+        });
+    }
+
+    private void renderPlaybackSession() {
+        PlaybackSession session = playbackSession;
+        View section = findViewById(R.id.playback_section);
+        section.setVisibility(session == null ? View.GONE : View.VISIBLE);
+        if (session == null) return;
+        TextView playlist = findViewById(R.id.playback_current);
+        playlist.setText(session.playlist.isEmpty() ? getString(R.string.playback_no_music)
+                : getString(R.string.playback_current, session.playlist));
+
+        boolean commandPending = sendingPlaybackCommand || session.commandPending;
+        TextView next = findViewById(R.id.playback_next_check);
+        if (commandPending) next.setText(R.string.playback_command_pending);
+        else if (session.awaitingResponse) next.setText(R.string.playback_awaiting_response);
+        else if ("starting".equals(session.state)) next.setText(R.string.playback_starting);
+        else if (!session.canControl()) next.setText(R.string.playback_stopped);
+        else if (session.nextCheckAt.isEmpty()) next.setText(R.string.playback_checking);
+        else next.setText(getString(R.string.playback_next_check, PostItem.formatDate(session.nextCheckAt)));
+
+        View controls = findViewById(R.id.playback_controls);
+        controls.setVisibility(session.canControl() ? View.VISIBLE : View.GONE);
+        Button pause = findViewById(R.id.playback_pause);
+        pause.setText(session.isPaused() ? R.string.playback_resume : R.string.playback_pause);
+        pause.setEnabled(!commandPending);
+        findViewById(R.id.playback_check_now).setEnabled(!commandPending && !session.awaitingResponse);
+    }
+
     private void showRecommendationChoice(Recommendation recommendation) {
         if (recommendationDialog != null && recommendationDialog.isShowing()) return;
         View content = getLayoutInflater().inflate(R.layout.dialog_recommendation, null);
@@ -346,6 +447,46 @@ public class MainActivity extends AppCompatActivity {
         recommendationDialog = dialog;
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
                 view -> sendDecision(dialog, recommendation, true, ""));
+        loadRecommendationPhoto(dialog, content, recommendation.postId);
+    }
+
+    private void loadRecommendationPhoto(AlertDialog dialog, View content, long postId) {
+        ImageView image = content.findViewById(R.id.recommendation_photo);
+        TextView status = content.findViewById(R.id.recommendation_photo_status);
+        for (PostItem post : allPosts) {
+            if (post.id == postId && post.thumbnail != null) {
+                image.setImageBitmap(post.thumbnail);
+                image.setVisibility(View.VISIBLE);
+                status.setVisibility(View.GONE);
+                return;
+            }
+        }
+        String server = site_url;
+        String token = recommendationToken;
+        AsyncTask.THREAD_POOL_EXECUTOR.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                String photoUrl = new RecommendationApi(server, token).postImageUrl(postId);
+                if (photoUrl != null) {
+                    File photo = PostImages.download(new File(getCacheDir(), "post_images"), photoUrl);
+                    bitmap = PostImages.decode(photo.getAbsolutePath(), 800);
+                }
+            } catch (Exception ignored) {
+                // A photo download must not block the approval controls.
+            }
+            Bitmap decoded = bitmap;
+            runOnUiThread(() -> {
+                if (isDestroyed() || recommendationDialog != dialog || !dialog.isShowing()
+                        || !server.equals(site_url) || !Objects.equals(token, recommendationToken)) return;
+                if (decoded == null) {
+                    status.setText(R.string.recommendation_photo_unavailable);
+                } else {
+                    image.setImageBitmap(decoded);
+                    image.setVisibility(View.VISIBLE);
+                    status.setVisibility(View.GONE);
+                }
+            });
+        });
     }
 
     private void showKeepFeedback(Recommendation recommendation) {
@@ -680,7 +821,12 @@ public class MainActivity extends AppCompatActivity {
             taskDownload = null;
             loadButton.setEnabled(true);
             openRecommendation.setEnabled(true);
-            if (!Objects.equals(recommendationToken, token)) registeredPushToken = null;
+            if (!Objects.equals(recommendationToken, token)) {
+                registeredPushToken = null;
+                playbackRequestVersion++;
+                playbackSession = null;
+                renderPlaybackSession();
+            }
             recommendationToken = token;
             recommendationsAvailable = token != null && !legacyServer;
             serverNeedsLogin = loginRequired || loginFailed;

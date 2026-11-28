@@ -28,6 +28,22 @@ final class RecommendationApi {
         return results.length() == 0 ? null : new Recommendation(results.getJSONObject(0));
     }
 
+    String postImageUrl(long postId) throws IOException, JSONException {
+        String path = "Post/" + postId + "/";
+        JSONObject post = request("GET", path, null);
+        String image = post.isNull("image") ? "" : post.optString("image");
+        return image.isEmpty() ? null : new URL(new URL(endpoint + path), image).toString();
+    }
+
+    PlaybackSession playbackSession() throws IOException, JSONException {
+        return new PlaybackSession(request("GET", "playback-session/", null));
+    }
+
+    PlaybackSession controlPlayback(PlaybackSession session, String command) throws IOException, JSONException {
+        JSONObject payload = new JSONObject().put("session_id", session.id).put("command", command);
+        return new PlaybackSession(request("POST", "playback-session/", payload));
+    }
+
     Recommendation decide(long id, boolean approve, String feedback) throws IOException, JSONException {
         JSONObject payload = new JSONObject();
         payload.put("decision", approve ? "approve" : "keep");

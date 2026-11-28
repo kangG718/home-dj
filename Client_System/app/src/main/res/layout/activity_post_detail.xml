@@ -23,6 +23,24 @@
                 android:contentDescription="게시된 사진" />
             <TextView android:id="@+id/detail_image_status" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:text="사진을 불러오는 중..." android:textSize="13sp" />
+            <LinearLayout android:id="@+id/detail_recommendation_section" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="24dp" android:orientation="vertical"
+                android:visibility="gone">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/detail_playlist" android:textStyle="bold" android:textSize="16sp" />
+                <TextView android:id="@+id/detail_recommendation_playlist" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="18sp"
+                    android:textIsSelectable="true" />
+                <TextView android:id="@+id/detail_recommendation_reason" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="15sp"
+                    android:visibility="gone" />
+                <TextView android:id="@+id/detail_playback_result" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="15sp"
+                    android:visibility="gone" />
+                <Button android:id="@+id/detail_playlist_link" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:text="@string/detail_playlist_link" android:visibility="gone" />
+            </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="본문" android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="24dp" />
             <TextView android:id="@+id/detail_text" android:layout_width="match_parent" android:layout_height="wrap_content"

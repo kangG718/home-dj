@@ -9,7 +9,9 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from check_first_selection import eligible_playlists, select_playlist, watch_scene
+from check_first_selection import (
+    eligible_playlists, select_first_playlist, select_playlist, select_scene_playlist, watch_scene,
+)
 from selection_context import SEOUL, SelectionContext
 
 
@@ -91,10 +93,26 @@ class PlaylistCategoryTests(unittest.TestCase):
                 self.assertEqual(SelectionContext(moment, "").period, expected)
 
     def test_existing_demo_tracks_fit_clear_evenings(self):
-        for season, required in (("여름", {9}), ("겨울", {2, 3, 4, 5, 10})):
+        for season, required in (("여름", {9}), ("겨울", {2, 3, 5, 10, 12})):
             with self.subTest(season=season):
                 choices = eligible_playlists(context(season, "저녁", "화창"), self.catalog)
                 self.assertTrue(required.issubset({item["id"] for item in choices.values()}))
+
+    def test_spoon_scene_offers_time_appropriate_snack_music(self):
+        current = self.catalog["집중 로파이"]
+        for season, weather in product(SEASONS, WEATHER):
+            with self.subTest(season=season, weather=weather):
+                evening = context(season, "저녁", weather)
+                _, _, offered, _ = select_with_mock(
+                    evening, self.catalog, ("spoon",), current_playlist=current,
+                )
+                self.assertNotIn("브런치 어쿠스틱", offered)
+                self.assertIn("하루 끝 피아노와 바이올린", offered)
+                if season == "겨울":
+                    self.assertIn("겨울 저녁 재즈", offered)
+        afternoon = context("겨울", "오후", "화창")
+        _, _, offered, _ = select_with_mock(afternoon, self.catalog, ("spoon",), current_playlist=current)
+        self.assertIn("브런치 어쿠스틱", offered)
 
     def test_model_can_choose_two_different_tracks_in_the_same_cell(self):
         winter = context("겨울", "저녁", "화창")
@@ -113,7 +131,7 @@ class PlaylistCategoryTests(unittest.TestCase):
         winter = context("겨울", "저녁", "화창")
         scene = ("bowl", "spoon")
         alternative = {name: dict(item) for name, item in self.catalog.items()}
-        snack, rest = "브런치 어쿠스틱", "휴식 기타"
+        snack, rest = "하루 끝 피아노와 바이올린", "휴식 기타"
         alternative[snack]["description"], alternative[rest]["description"] = (
             self.catalog[rest]["description"], self.catalog[snack]["description"])
         _, _, before, _ = select_with_mock(winter, self.catalog, scene)
@@ -160,6 +178,156 @@ class PlaylistCategoryTests(unittest.TestCase):
         )
         self.assertEqual(set(offered), {"집중 피아노", "집중 로파이"})
 
+    def test_first_selection_only_considers_feedback_applicable_without_a_photo(self):
+        winter = context("겨울", "저녁", "화창")
+        preferred = self.catalog["하루 끝 피아노와 바이올린"]
+        basic = self.catalog["겨울 저녁 재즈"]
+        publisher = Mock()
+        publisher.request.return_value = {"results": [{
+            "id": 24, "scene": None, "current_playlist_name": "이전 음악",
+            "feedback": "겨울밤에는 재즈보다 조용한 클래식이 좋아요.",
+        }]}
+        with redirect_stdout(StringIO()), patch("check_first_selection.ask_ollama", side_effect=[
+            {"name": basic["name"], "evidence_number": 1}, {"match": "24"},
+            {"name": preferred["name"], "evidence_number": 1},
+        ]) as model:
+            item, reason = select_first_playlist(winter, self.catalog, publisher)
+        self.assertEqual(item, preferred)
+        self.assertIn("추천 24번", reason)
+        self.assertIn('"objects": []', model.call_args_list[1].args[0])
+        self.assertNotIn(basic["name"], model.call_args.args[1]["name"]["enum"])
+
+    def test_detected_end_preparation_excludes_the_current_track_from_model_choices(self):
+        winter = context("겨울", "저녁", "화창")
+        current = self.catalog["겨울 저녁 재즈"]
+        next_song = self.catalog["하루 끝 피아노와 바이올린"]
+        with redirect_stdout(StringIO()), patch("check_first_selection.ask_ollama", return_value={
+            "name": next_song["name"], "evidence_number": 1,
+        }) as model:
+            item, _ = select_scene_playlist(winter, self.catalog, ("spoon",), current, replace=True)
+        self.assertEqual(item, next_song)
+        self.assertNotIn(current["name"], model.call_args.args[1]["name"]["enum"])
+
+    def test_next_check_applies_new_feedback_to_the_same_scene(self):
+        winter = context("겨울", "저녁", "화창")
+        scene = ("book", "cell phone")
+        current = self.catalog["겨울 저녁 재즈"]
+        piano = self.catalog["집중 피아노"]
+        lofi = self.catalog["집중 로파이"]
+        publisher = Mock()
+        publisher.pending.return_value = None
+        publisher.request.side_effect = [
+            {"results": []},
+            {"results": [{
+                "id": 21, "scene": {"objects": list(scene)},
+                "current_playlist_id": current["id"], "current_playlist_name": current["youtube_title"],
+                "feedback": "공부할 때는 로파이 비트가 있어야 집중돼요.",
+            }]},
+        ]
+        publisher.publish.side_effect = [
+            ({"id": 21, "post": 11, "suggested_playlist_id": piano["id"]}, True),
+            ({"id": 22, "post": 12, "suggested_playlist_id": lofi["id"]}, True),
+        ]
+        publisher.wait_for_decision.side_effect = ["rejected", "approved"]
+        player = Mock()
+        output = StringIO()
+        with (
+            redirect_stdout(output),
+            patch("check_first_selection.time.sleep", side_effect=[None, None, KeyboardInterrupt]) as sleep,
+            patch("check_first_selection.time.monotonic", side_effect=[0, 0, 31, 31, 62, 62]),
+            patch("check_first_selection.current_context") as live_context,
+            patch("photo_objects.capture_photo"),
+            patch("photo_objects.detect_photo_objects", return_value=scene) as detect,
+            patch("check_first_selection.ask_ollama", side_effect=[
+                {"name": piano["name"], "evidence_number": 1},
+                {"name": piano["name"], "evidence_number": 1},
+                {"match": "21"},
+                {"name": lofi["name"], "evidence_number": 1},
+            ]) as ollama,
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                watch_scene(
+                    self.catalog, current, Path("yolov5s.pt"), 30,
+                    publisher=publisher, player=player, fixed_context=winter,
+                )
+        live_context.assert_not_called()
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [30, 30, 30])
+        self.assertEqual([call.kwargs["params"] for call in publisher.request.call_args_list],
+                         [{"playlist_id": piano["id"]}] * 2)
+        first, second = [call.args for call in publisher.publish.call_args_list]
+        for publication, detection in zip((first, second), detect.call_args_list):
+            self.assertEqual(publication[0], detection.kwargs["annotated_path"])
+            self.assertNotEqual(publication[0], detection.args[0])
+        self.assertEqual(first[1:4], second[1:4])
+        self.assertIs(first[2], winter)
+        self.assertIn("직전 book, cell phone → 현재 book, cell phone | 새 등장 없음", output.getvalue())
+        for call in publisher.publish.call_args_list:
+            self.assertEqual(call.kwargs["captured_at"].tzinfo, SEOUL)
+        self.assertEqual((first[4], second[4]), (piano, lofi))
+        self.assertIn("추천 21번", second[5])
+        self.assertIn("공부할 때는 로파이 비트가 있어야 집중돼요.", ollama.call_args_list[2].args[0])
+        self.assertIn(f'"previous_music": "{current["name"]}"', ollama.call_args_list[2].args[0])
+        self.assertEqual(ollama.call_args.args[1]["name"]["enum"], [lofi["name"]])
+        player.play.assert_called_once_with(lofi)
+        publisher.report_playback.assert_called_once_with(22, "playing")
+
+    def test_periodic_class_comparison_counts_reappearance_and_preserves_last_success(self):
+        current = self.catalog["겨울 저녁 재즈"]
+        winter = context("겨울", "저녁", "화창")
+        observations = [("book", "book"), ("book",), OSError("검출 실패"), ("book",), (), ("book",)]
+        output = StringIO()
+        tick = 0
+
+        def advance(seconds):
+            nonlocal tick
+            self.assertEqual(seconds, 30)
+            if tick == len(observations) * 30:
+                raise KeyboardInterrupt
+            tick += seconds
+
+        with (
+            redirect_stdout(output),
+            patch("check_first_selection.time.sleep", side_effect=advance),
+            patch("check_first_selection.time.monotonic", side_effect=lambda: tick),
+            patch("photo_objects.capture_photo"),
+            patch("photo_objects.detect_photo_objects", side_effect=observations),
+            patch("check_first_selection.select_scene_playlist", return_value=(current, "유지")) as select,
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                watch_scene(self.catalog, current, Path("yolov5s.pt"), 30, fixed_context=winter)
+
+        comparisons = [line.split(" | Change Detection | ", 1)[1] for line in output.getvalue().splitlines()
+                       if " | Change Detection | " in line]
+        self.assertEqual(comparisons, [
+            "직전 없음 → 현재 book | 새 등장 book",
+            "직전 book → 현재 book | 새 등장 없음",
+            "직전 book → 현재 book | 새 등장 없음",
+            "직전 book → 현재 없음 | 새 등장 없음",
+            "직전 없음 → 현재 book | 새 등장 book",
+        ])
+        self.assertEqual(select.call_count, 5)
+
+    def test_rejection_skips_alternative_for_unrelated_or_unknown_record(self):
+        winter = context("겨울", "저녁", "화창")
+        current = self.catalog["겨울 저녁 재즈"]
+        piano = self.catalog["집중 피아노"]
+        publisher = Mock()
+        publisher.request.return_value = {"results": [{
+            "id": 21, "scene": None, "current_playlist_name": current["name"],
+            "feedback": "지금 듣던 곡을 마저 듣고 싶어요.",
+        }]}
+        for match in ("none", "999"):
+            with (
+                self.subTest(match=match),
+                redirect_stdout(StringIO()),
+                patch("check_first_selection.ask_ollama", side_effect=[
+                    {"name": piano["name"], "evidence_number": 1}, {"match": match},
+                ]) as ollama,
+            ):
+                result, _ = select_scene_playlist(winter, self.catalog, ("book", "cell phone"), current, publisher)
+                self.assertIs(result, piano)
+                self.assertEqual(ollama.call_count, 2)
+
     def test_periodic_check_waits_for_response_and_restarts_full_interval(self):
         current = self.catalog["겨울 저녁 재즈"]
         suggested = self.catalog["집중 로파이"]
@@ -199,19 +367,24 @@ class PlaylistCategoryTests(unittest.TestCase):
         initial = self.catalog["겨울 저녁 재즈"]
         local_suggestion = self.catalog["집중 로파이"]
         stored_suggestion = self.catalog["집중 피아노"]
-        for decision, can_open, expected in (
+        for decision, playback, expected in (
             ("approved", True, stored_suggestion),
             ("approved", False, initial),
+            ("approved", RuntimeError("재생 확인 시간 초과"), initial),
             ("rejected", True, initial),
         ):
-            with self.subTest(decision=decision, can_open=can_open):
+            with self.subTest(decision=decision, playback=playback):
                 publisher = Mock()
                 publisher.pending.return_value = None
+                publisher.request.return_value = {"results": []}
                 publisher.publish.return_value = ({
                     "id": 21, "post": 11, "suggested_playlist_id": stored_suggestion["id"],
                 }, False)
                 player = Mock()
-                player.play.return_value = can_open
+                if isinstance(playback, RuntimeError):
+                    player.play.side_effect = playback
+                else:
+                    player.play.return_value = playback
                 output = StringIO()
                 with (
                     redirect_stdout(output),
@@ -223,7 +396,7 @@ class PlaylistCategoryTests(unittest.TestCase):
                     ]) as select,
                     patch("photo_objects.capture_photo") as capture,
                     patch("photo_objects.detect_photo_objects", return_value=("book",)),
-                    patch("check_first_selection.webbrowser.open", return_value=can_open) as open_link,
+                    patch("check_first_selection.webbrowser.open") as open_link,
                     patch("builtins.input") as terminal_response,
                 ):
                     def respond(_):
@@ -242,8 +415,17 @@ class PlaylistCategoryTests(unittest.TestCase):
                 open_link.assert_not_called()
                 if decision == "approved":
                     player.play.assert_called_once_with(stored_suggestion)
+                    if playback is True:
+                        publisher.report_playback.assert_called_once_with(21, "playing")
+                    else:
+                        publisher.report_playback.assert_called_once()
+                        self.assertEqual(publisher.report_playback.call_args.args, (21, "failed"))
+                        self.assertIn("승인곡 재생 실패", output.getvalue())
+                        if isinstance(playback, RuntimeError):
+                            self.assertEqual(publisher.report_playback.call_args.kwargs["error"], str(playback))
                 else:
                     player.play.assert_not_called()
+                    publisher.report_playback.assert_not_called()
 
 
 if __name__ == "__main__":
