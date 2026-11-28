@@ -1,4 +1,6 @@
 from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.db.models.functions import Trim
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from .models import PlaylistRecommendation, Post, RecommendationPushDevice
@@ -9,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .serializers import (
     PlaylistRecommendationDecisionSerializer, PlaylistRecommendationSerializer, PostSerializer,
-    RecommendationPushDeviceSerializer,
+    RecommendationPushDeviceSerializer, RejectedFeedbackQuerySerializer,
 )
 
 def post_list(request):
@@ -70,6 +72,22 @@ class PlaylistRecommendationViewSet(mixins.ListModelMixin, mixins.RetrieveModelM
         if self.action == 'list' and self.request.query_params.get('status') == 'pending':
             recommendations = recommendations.filter(status=PlaylistRecommendation.Status.PENDING)
         return recommendations.order_by('-created_at', '-pk')
+
+    @action(detail=False, methods=['get'], url_path='rejected-feedback')
+    def rejected_feedback(self, request):
+        query = RejectedFeedbackQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        records = (
+            self.get_queryset()
+            .filter(
+                suggested_playlist_id=query.validated_data['playlist_id'],
+                status=PlaylistRecommendation.Status.REJECTED,
+            )
+            .alias(trimmed_feedback=Trim('feedback'))
+            .exclude(trimmed_feedback='')
+            .order_by(F('responded_at').desc(nulls_last=True), '-pk')[:3]
+        )
+        return Response({'results': self.get_serializer(records, many=True).data})
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

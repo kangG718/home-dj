@@ -3,11 +3,16 @@
 import json
 import re
 import secrets
+import subprocess
+import tempfile
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+
+MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
 def youtube_video_id(url):
@@ -31,6 +36,8 @@ class RecommendationPlayer:
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self._origin = f"http://127.0.0.1:{self._server.server_port}"
         self._opened = False
+        self._browser = None
+        self._browser_profile = None
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
 
@@ -38,6 +45,39 @@ class RecommendationPlayer:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join()
+        if self._browser is not None:
+            self._browser.terminate()
+            try:
+                self._browser.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self._browser.kill()
+                self._browser.wait()
+            self._browser_profile.cleanup()
+
+    def _open_page(self):
+        url = self._origin + self._path
+        if MAC_CHROME.is_file():
+            # Grant autoplay only to the browser instance opened for Home DJ.
+            profile = tempfile.TemporaryDirectory(prefix="home-dj-chrome-")
+            try:
+                self._browser = subprocess.Popen(
+                    [
+                        str(MAC_CHROME),
+                        f"--user-data-dir={profile.name}",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        "--autoplay-policy=no-user-gesture-required",
+                        url,
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                profile.cleanup()
+            else:
+                self._browser_profile = profile
+                return True
+        return webbrowser.open(url, new=2)
 
     def play(self, item):
         video_id = youtube_video_id(item["url"])
@@ -47,7 +87,7 @@ class RecommendationPlayer:
             self._answered.clear()
             self._command = {"sequence": self._sequence, "video_id": video_id, "name": item["name"]}
         if not self._opened:
-            if not webbrowser.open(self._origin + self._path, new=2):
+            if not self._open_page():
                 raise RuntimeError("Home DJ 재생 화면을 열 수 없습니다.")
             self._opened = True
         if not self._answered.wait(timeout=60):

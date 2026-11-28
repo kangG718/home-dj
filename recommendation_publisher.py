@@ -133,12 +133,13 @@ class RecommendationPublisher:
                     raise ValueError("알 수 없는 추천 상태입니다.")
             time.sleep(POLL_INTERVAL_SECONDS)
 
-    def publish(self, photo, objects, context, current, suggested, reason):
+    def publish(self, photo, objects, context, current, suggested, reason, *, captured_at=None):
         pending = self.pending()
         if pending is not None:
             return pending, False
 
-        title = f"Home DJ 2613 | {context.moment:%Y-%m-%d %H:%M:%S}"
+        captured_at = captured_at if captured_at is not None else context.moment
+        title = f"Home DJ 2613 | {captured_at:%Y-%m-%d %H:%M:%S}"
         with photo.open("rb") as image:
             post = self.request(
                 "POST", "/api_root/Post/",
@@ -153,7 +154,7 @@ class RecommendationPublisher:
             "suggested_playlist_name": suggested["name"],
             "reason": reason,
             "scene": {
-                "captured_at": context.moment.isoformat(),
+                "captured_at": captured_at.isoformat(),
                 "objects": list(objects),
                 "period": context.period,
                 "season": season_for(context.moment),

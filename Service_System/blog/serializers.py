@@ -62,5 +62,9 @@ class PlaylistRecommendationDecisionSerializer(serializers.Serializer):
         return attrs
 
 
+class RejectedFeedbackQuerySerializer(serializers.Serializer):
+    playlist_id = serializers.IntegerField(min_value=1, max_value=2**31 - 1)
+
+
 class RecommendationPushDeviceSerializer(serializers.Serializer):
     token = serializers.RegexField(regex=r'\A[A-Za-z0-9:_-]+\Z', max_length=4096)
