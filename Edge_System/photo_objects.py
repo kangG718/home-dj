@@ -44,7 +44,7 @@ def _load_model(weights):
     except ImportError as error:
         raise RuntimeError("사진 검출에는 torch와 ultralytics가 설치된 Edge 파이썬 환경이 필요합니다.") from error
 
-    source = Path(__file__).resolve().with_name("Edge_System")
+    source = Path(__file__).resolve().parent
     return torch.hub.load(
         str(source), "custom", path=str(weights), source="local", device="cpu", _verbose=False,
     )

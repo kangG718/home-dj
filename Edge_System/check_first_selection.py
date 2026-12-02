@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-from Edge_System.class_presence import newly_present_classes
+from class_presence import newly_present_classes
 from recommendation_player import RecommendationPlayer, youtube_video_id
 from selection_context import SEOUL, WEATHER_CATEGORIES, current_context, demo_context, season_for
 
@@ -399,7 +399,7 @@ def main():
     mode.add_argument("--play", type=date.fromisoformat, metavar="YYYY-MM-DD",
                       help="지정한 시험 날짜의 저녁 선곡 1건을 기본 브라우저에서 열기")
     mode.add_argument("--photo", type=Path, metavar="사진", help="사진 속 객체와 현재 조건으로 추천만 확인")
-    parser.add_argument("--weights", type=Path, default=Path(__file__).parent / "Edge_System" / "yolov5s.pt",
+    parser.add_argument("--weights", type=Path, default=Path(__file__).with_name("yolov5s.pt"),
                         help="사진 검사에 사용할 로컬 YOLOv5 가중치 경로")
     parser.add_argument("--interval", type=int, default=DEFAULT_INTERVAL_SECONDS, metavar="초",
                         help="자동 촬영 간격 (기본 30초, 서비스 기준 1800초)")

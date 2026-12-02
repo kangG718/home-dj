@@ -9,6 +9,8 @@ venv/
 /Client_System/app/google-services.json
 /firebase-admin-key.json
 /service-account.json
+fcm-sender.json
+*-firebase-adminsdk-*.json
 *.sqlite3
 *.sqlite3-*
 .coverage*
@@ -17,6 +19,9 @@ local.properties
 *.keystore
 *.docx
 ~$*
+/FinalTerm.*.pptx
+/Home DJ 데모 촬영 대본.md
+/수행계획.md
 /Service_System/media/
 /Service_System/staticfiles/
 /Edge_System/*.pt
