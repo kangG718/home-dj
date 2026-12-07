@@ -12,7 +12,7 @@ Mac에서 날짜·날씨와 카메라에 잡힌 물체로 플레이리스트를 
 | Service · PythonAnywhere | `Service_System/`에 Django 프로젝트, 사진·추천 API, 관리자 화면과 배포 설정이 있다. |
 | Client · Android | `Client_System/`에 Gradle 프로젝트가 있다. 사진 목록, 추천 응답, 푸시 알림 Java 코드는 `app/src/main/java/com/example/photoviewer/`에 있다. |
 
-Git 저장소에는 소스코드와 실행 안내를 포함한다. 제출 폴더에는 위 세 시스템 폴더, `README.md`, `url.txt`, `FinalTerm 보고서.pptx`를 함께 둔다. 보고서는 별도 제출 파일이며 Git에는 올리지 않는다.
+저장소 최상위에서 [최종 보고서(PPTX)](<./FinalTerm 보고서.pptx>)를 열고 **Download raw file**을 누르면 시연 영상이 포함된 원본을 받을 수 있다.
 
 ## 1. Django 서버
 
